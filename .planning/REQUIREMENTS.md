@@ -67,12 +67,35 @@
 
 ## Traceability
 
-| REQ-ID | Phase |
-|--------|-------|
-| CMN-01~06 | Phase 1 (인프라) |
-| SHOP1-01~05 | Phase 2 (네이버 쇼핑 1차) |
-| SHOP2-01~07 | Phase 3 (네이버 쇼핑 2차) |
-| BLOG1-01~05 | Phase 4 (네이버 블로그 1차) |
-| BLOG2-01~05 | Phase 5 (네이버 블로그 2차) |
+| REQ-ID | Phase | Status |
+|--------|-------|--------|
+| CMN-01 | Phase 1 — 공통 인프라 | Pending |
+| CMN-02 | Phase 1 — 공통 인프라 | Pending |
+| CMN-03 | Phase 1 — 공통 인프라 | Pending |
+| CMN-04 | Phase 1 — 공통 인프라 | Pending |
+| CMN-05 | Phase 1 — 공통 인프라 | Pending |
+| CMN-06 | Phase 1 — 공통 인프라 | Pending |
+| SHOP1-01 | Phase 2 — 네이버 쇼핑 1차 | Pending |
+| SHOP1-02 | Phase 2 — 네이버 쇼핑 1차 | Pending |
+| SHOP1-03 | Phase 2 — 네이버 쇼핑 1차 | Pending |
+| SHOP1-04 | Phase 2 — 네이버 쇼핑 1차 | Pending |
+| SHOP1-05 | Phase 2 — 네이버 쇼핑 1차 | Pending |
+| BLOG1-01 | Phase 3 — 네이버 블로그 1차 | Pending |
+| BLOG1-02 | Phase 3 — 네이버 블로그 1차 | Pending |
+| BLOG1-03 | Phase 3 — 네이버 블로그 1차 | Pending |
+| BLOG1-04 | Phase 3 — 네이버 블로그 1차 | Pending |
+| BLOG1-05 | Phase 3 — 네이버 블로그 1차 | Pending |
+| SHOP2-01 | Phase 4 — 네이버 쇼핑 2차 | Pending |
+| SHOP2-02 | Phase 4 — 네이버 쇼핑 2차 | Pending |
+| SHOP2-03 | Phase 4 — 네이버 쇼핑 2차 | Pending |
+| SHOP2-04 | Phase 4 — 네이버 쇼핑 2차 | Pending |
+| SHOP2-05 | Phase 4 — 네이버 쇼핑 2차 | Pending |
+| SHOP2-06 | Phase 4 — 네이버 쇼핑 2차 | Pending |
+| SHOP2-07 | Phase 4 — 네이버 쇼핑 2차 | Pending |
+| BLOG2-01 | Phase 5 — 네이버 블로그 2차 | Pending |
+| BLOG2-02 | Phase 5 — 네이버 블로그 2차 | Pending |
+| BLOG2-03 | Phase 5 — 네이버 블로그 2차 | Pending |
+| BLOG2-04 | Phase 5 — 네이버 블로그 2차 | Pending |
+| BLOG2-05 | Phase 5 — 네이버 블로그 2차 | Pending |
 
-*(로드맵 생성 후 확정)*
+**Coverage: 28/28 requirements mapped**
