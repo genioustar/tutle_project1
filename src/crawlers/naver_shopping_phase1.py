@@ -35,12 +35,14 @@ class NaverShoppingPhase1Crawler(BaseCrawler):
         """
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=self.headless)
-            context = await self._create_context(browser)
-            page = await context.new_page()
-            await page.goto("https://shopping.naver.com/")
-            logger.info("shopping.naver.com 접근 성공 (keyword=%s)", self.keyword)
-            # Phase 2에서 구현: 검색어 입력, 스크롤, 상품 카드 추출
-            await browser.close()
+            try:
+                context = await self._create_context(browser)
+                page = await context.new_page()
+                await page.goto("https://shopping.naver.com/")
+                logger.info("shopping.naver.com 접근 성공 (keyword=%s)", self.keyword)
+                # Phase 2에서 구현: 검색어 입력, 스크롤, 상품 카드 추출
+            finally:
+                await browser.close()
         return []
 
 
