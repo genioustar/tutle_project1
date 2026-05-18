@@ -67,6 +67,7 @@ product-miner/
 | 상수 | 타입 | 값 | 용도 |
 |------|------|-----|------|
 | SCROLL_COUNT | int | 10 | 쇼핑 1차 무한스크롤 횟수 |
+| SCROLL_PIXELS | int | 800 | page.mouse.wheel(0, SCROLL_PIXELS) 스크롤 이동 픽셀 |
 | REVIEW_SCROLL_COUNT | int | 100 | 리뷰 스크롤 횟수 |
 | MIN_DELAY_SEC | float | 0.3 | 딜레이 하한 참조용 |
 | MAX_DELAY_SEC | float | 5.0 | 딜레이 상한 참조용 |

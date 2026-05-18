@@ -1,6 +1,8 @@
 # 크롤러 공통 상수 — 매직 넘버 금지 원칙에 따라 모든 상수를 여기서 관리
 
 SCROLL_COUNT: int = 10
+# 스크롤당 이동 픽셀 — page.mouse.wheel(0, SCROLL_PIXELS) 에서 사용 (매직 넘버 금지, CLAUDE.md)
+SCROLL_PIXELS: int = 800
 REVIEW_SCROLL_COUNT: int = 100
 
 # 딜레이 범위 (초 단위) — human.py 딜레이 함수가 이 범위를 고정값으로 사용
@@ -15,3 +17,10 @@ USER_AGENT: str = (
 )
 NAVER_LOCALE: str = "ko-KR"
 NAVER_TIMEZONE: str = "Asia/Seoul"
+# 클릭 딜레이 상한 — MIN_DELAY_SEC(0.3s)~CLICK_DELAY_MAX(0.8s) 범위
+CLICK_DELAY_MAX: float = 0.8
+# 스크롤 딜레이 하/상한
+SCROLL_DELAY_MIN: float = 0.8
+SCROLL_DELAY_MAX: float = 2.0
+# 항목 이동 딜레이 하한 — 상한은 MAX_DELAY_SEC(5.0s) 사용
+MOVE_DELAY_MIN: float = 2.0
