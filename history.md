@@ -1,5 +1,16 @@
 # 변경 이력
 
+## 2026-05-18
+- [Phase 1 Plan 02] 공통 인프라 핵심 레이어 구현 완료
+  - [config.py] 7개 공통 상수 정의 (SCROLL_COUNT, REVIEW_SCROLL_COUNT, MIN/MAX_DELAY_SEC, USER_AGENT, NAVER_LOCALE, NAVER_TIMEZONE)
+  - [utils/human.py] 랜덤 딜레이 함수 3개 구현 (click_delay, scroll_delay, move_delay)
+  - [utils/content_validator.py] HTML 깨짐 감지 함수 구현 (is_content_broken) — 3가지 기준 (길이/대체문자/한글수)
+  - [models/shopping.py] ShoppingItem Pydantic v2 모델 구현 — parse_korean_number validator 포함
+  - [models/blog.py] BlogPost Pydantic v2 모델 구현
+  - [storage/file_writer.py] write_json, write_html, write_md 저장 어댑터 구현 (encoding=utf-8, 디렉토리 자동 생성)
+  - [tests] 단위 테스트 5개 파일, 28개 테스트 전체 통과 (TDD: RED → GREEN)
+  - [ARCHITECTURE.md] 신규 모듈 구조 반영
+
 ## 2026-05-17
 - [plan-phase 1] 리서치 중 브라우저 자동화 방식 모순 발견 및 결정 수정
   - [브라우저 라이브러리] 표준 `playwright` Python 라이브러리 사용 확정
