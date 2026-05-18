@@ -1,6 +1,16 @@
 # 변경 이력
 
 ## 2026-05-18
+- [Phase 1 Plan 03] _base.py 수정 및 ARCHITECTURE.md 전면 재작성
+  - [_base.py] D-04 → D-04b SUPERSEDED 처리
+    - SUPERSEDED: D-04 (browser_evaluate로 매 navigate 전 webdriver 주입) → D-04b (context.add_init_script 1회 등록)로 대체
+    - 사유: BrowserContext 생성 시 1회만 등록하면 모든 신규 페이지에 자동 적용 — 더 안정적이고 간결함
+  - [_base.py] RETRY_LIMIT, DEFAULT_TIMEOUT_MS 상수 제거 — 호출처 0회 확인 (CLAUDE.md 하네스 원칙 2)
+  - [_base.py] headless 기본값 True → False 변경 (D-14 — 네이버 봇 탐지 회피)
+  - [_base.py] _create_context(browser) 메서드 신규 추가 (D-05 — locale/timezone/UA/webdriver 패치 단일화)
+  - [ARCHITECTURE.md] 전면 재작성 — src/ 전체 모듈 역할, 공개 API, 데이터 흐름, 수정 이력(SUPERSEDED) 반영
+  - [tests] test_base_crawler.py 추가 — mock 기반 6개 단위 테스트 전체 통과 (TDD: RED→GREEN)
+
 - [Phase 1 Plan 02] 공통 인프라 핵심 레이어 구현 완료
   - [config.py] 7개 공통 상수 정의 (SCROLL_COUNT, REVIEW_SCROLL_COUNT, MIN/MAX_DELAY_SEC, USER_AGENT, NAVER_LOCALE, NAVER_TIMEZONE)
   - [utils/human.py] 랜덤 딜레이 함수 3개 구현 (click_delay, scroll_delay, move_delay)
