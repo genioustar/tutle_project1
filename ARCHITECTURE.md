@@ -48,7 +48,8 @@ product-miner/
 │   ├── test_base_crawler.py
 │   └── crawlers/
 │       ├── __init__.py
-│       └── test_phase1_smoke.py       # Phase 1 실제 브라우저 smoke test (로컬 전용)
+│       ├── test_phase1_smoke.py       # Phase 1 실제 브라우저 smoke test (로컬 전용)
+│       └── test_phase2_smoke.py       # Phase 2 smoke test 스텁 (Wave 1 완료 후 활성화)
 ├── output/                            # 크롤링 결과 저장 (gitignore)
 ├── logs/                              # 실행 로그 (gitignore)
 ├── pyproject.toml
