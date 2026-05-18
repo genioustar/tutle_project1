@@ -4,12 +4,17 @@
 
 ### 공통 인프라 (CMN)
 
-- [ ] **CMN-01**: `src/config.py`에 `SCROLL_COUNT=10`, `REVIEW_SCROLL_COUNT=100`, `MIN_DELAY_SEC`, `MAX_DELAY_SEC` 상수를 정의하고 크롤러가 이를 참조한다
+- [x] **CMN-01
+**: `src/config.py`에 `SCROLL_COUNT=10`, `REVIEW_SCROLL_COUNT=100`, `MIN_DELAY_SEC`, `MAX_DELAY_SEC` 상수를 정의하고 크롤러가 이를 참조한다
 - [ ] **CMN-02**: 각 크롤러 스크립트는 직접 실행 후 프롬프트에서 키워드/상품명을 입력받아 시작한다
-- [ ] **CMN-03**: 모든 Playwright MCP 조작은 클릭 300~800ms, 스크롤 800~2000ms, 항목 간 이동 2000~5000ms 범위의 랜덤 딜레이를 적용한다 (`src/utils/human.py`)
-- [ ] **CMN-04**: uid는 크롤링 순서대로 1부터 증가하는 정수를 사용한다
-- [ ] **CMN-05**: 모든 파일 저장 시 `encoding="utf-8"` 을 명시한다
-- [ ] **CMN-06**: Pydantic v2 모델로 수집 데이터의 스키마를 정의한다 (`src/models/`)
+- [x] **CMN-03
+**: 모든 Playwright MCP 조작은 클릭 300~800ms, 스크롤 800~2000ms, 항목 간 이동 2000~5000ms 범위의 랜덤 딜레이를 적용한다 (`src/utils/human.py`)
+- [x] **CMN-04
+**: uid는 크롤링 순서대로 1부터 증가하는 정수를 사용한다
+- [x] **CMN-05
+**: 모든 파일 저장 시 `encoding="utf-8"` 을 명시한다
+- [x] **CMN-06
+**: Pydantic v2 모델로 수집 데이터의 스키마를 정의한다 (`src/models/`)
 
 ### 네이버 쇼핑 1차 (SHOP1)
 
