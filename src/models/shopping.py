@@ -27,5 +27,7 @@ class ShoppingItem(BaseModel):
         """'12,900원' → 12900, '1,234개' → 1234 변환."""
         if isinstance(value, str):
             digits = re.sub(r"[^\d]", "", value)
-            return int(digits) if digits else 0
+            if not digits:
+                raise ValueError(f"숫자를 추출할 수 없습니다: {value!r}")
+            return int(digits)
         return value
