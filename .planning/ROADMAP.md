@@ -28,7 +28,11 @@
   3. `src/utils/human.py`의 랜덤 딜레이 함수가 클릭(300~800ms), 스크롤(800~2000ms), 항목 이동(2000~5000ms) 범위를 각각 올바르게 생성한다
   4. `src/models/shopping.py`와 `src/models/blog.py`에 Pydantic v2 모델이 정의되어 있고, 잘못된 데이터(URL 없음, 음수 가격 등) 입력 시 `ValidationError`가 발생한다
   5. `src/storage/file_writer.py`의 저장 함수가 `encoding="utf-8"`로 JSON/HTML/MD를 기록하고, 출력 디렉토리가 없어도 자동으로 생성한다
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 01-02-PLAN.md — config/utils/models/storage 공통 레이어 구현 + 단위 테스트 5개
+- [ ] 01-03-PLAN.md — BaseCrawler 수정 (_create_context, headless=False) + ARCHITECTURE.md 신규 작성
+- [ ] 01-04-PLAN.md — NaverShoppingPhase1Crawler Phase 2 쉘 + smoke test (실제 브라우저)
 
 ### Phase 2: 네이버 쇼핑 1차
 **Goal**: 사용자가 상품명을 입력하면 네이버 쇼핑에서 무한스크롤로 상품 목록을 수집해 JSON으로 저장한다
@@ -82,7 +86,7 @@
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. 공통 인프라 | 0/? | Not started | - |
+| 1. 공통 인프라 | 0/3 | Planned | - |
 | 2. 네이버 쇼핑 1차 | 0/? | Not started | - |
 | 3. 네이버 블로그 1차 | 0/? | Not started | - |
 | 4. 네이버 쇼핑 2차 | 0/? | Not started | - |
@@ -127,4 +131,4 @@
 
 ---
 
-*Last updated: 2026-05-17 — roadmap generated from requirements*
+*Last updated: 2026-05-17 — Phase 1 플랜 수립 완료 (3개 PLAN.md)*
