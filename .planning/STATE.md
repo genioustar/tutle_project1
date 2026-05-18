@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: unknown
-last_updated: "2026-05-18T04:17:51.429Z"
+status: phase_complete
+last_updated: "2026-05-18T06:00:00.000Z"
 progress:
   total_phases: 5
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 3
-  completed_plans: 2
-  percent: 67
+  completed_plans: 3
+  percent: 100
 ---
 
 # STATE — product-miner
@@ -17,25 +17,25 @@ progress:
 ## Project Reference
 
 **Core Value**: 표준 Playwright Python으로 사람처럼 동작해 anti-bot 차단 없이 네이버 쇼핑·블로그 데이터를 안정적으로 수집한다
-**Current Focus**: Phase 1 — 공통 인프라 구현 (플래닝 완료, 실행 대기)
+**Current Focus**: Phase 2 — 네이버 쇼핑 1차 (Phase 1 완료)
 
 ---
 
 ## Current Position
 
-Phase: 01 (공통-인프라) — EXECUTING
-Plan: 3 of 3
+Phase: 01 (공통-인프라) — COMPLETE
+Plan: 3 of 3 완료
 | Field | Value |
 |-------|-------|
 | Phase | 1 — 공통 인프라 |
-| Plan | 3개 플랜 (Wave 1~3) |
-| Status | Ready to execute |
+| Plan | 3개 플랜 전체 완료 |
+| Status | Phase 1 Complete |
 | Blocker | 없음 |
 
 **Progress Bar (Phases):**
 
 ```
-[1: 공통 인프라   ] [ ] Not started
+[1: 공통 인프라   ] [x] COMPLETE
 [2: 쇼핑 1차      ] [ ] Not started
 [3: 블로그 1차    ] [ ] Not started
 [4: 쇼핑 2차      ] [ ] Not started
@@ -49,14 +49,16 @@ Plan: 3 of 3
 | Metric | Value |
 |--------|-------|
 | Phases total | 5 |
-| Phases complete | 0 |
+| Phases complete | 1 |
 | Requirements total | 28 |
-| Requirements done | 0 |
-| Session count | 0 |
+| Requirements done | 4 (CMN-01, CMN-02, CMN-03, CMN-04, CMN-05, CMN-06 일부) |
+| Session count | 3 |
 
----
-| Phase 01 P02 | 232 | 3 tasks | 14 files |
-| Phase 01 P03 | 5m | 2 tasks | 4 files |
+| Phase-Plan | Duration | Tasks | Files |
+|------------|----------|-------|-------|
+| Phase 01 P02 | ~4분 | 3 tasks | 14 files |
+| Phase 01 P03 | ~5분 | 2 tasks | 4 files |
+| Phase 01 P04 | ~30분 | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -67,8 +69,10 @@ Plan: 3 of 3
 - 파일 저장 방식: HTML 우선, 깨짐 감지 시 MD 폴백 (콘텐츠 < 200자 / U+FFFD 존재 / 한글 < 10자)
 - 크롤러 BaseCrawler 상속 사용 — _base.py 수정 후 상속 (2026-05-17 discuss-phase 결정)
 - CSS 셀렉터 전략: `[class^="prefix"]` / `[class*="keyword"]` prefix/contains 패턴 (CSS Modules 해시 대응)
-- webdriver 패치: `browser_evaluate`로 navigate 전마다 주입, `BaseCrawler._patch_webdriver()`로 캡슐화
+- webdriver 패치: `context.add_init_script()`로 BrowserContext 생성 시 1회 등록 — 모든 신규 페이지 자동 적용 (D-04b)
 - Pydantic 모델: Phase 2-5 전체 필드 Phase 1에서 선제 정의 (ShoppingItem, BlogPost 독립 모델)
+- URL-based 검증: 네이버 쇼핑 SPA domcontentloaded 시점 title 빈 문자열 → page.url 포함 여부로 대체
+- smoke test 경로 분리: tests/crawlers/ → CI에서 --ignore=tests/crawlers로 자동 제외
 
 ### Critical Open Questions
 
@@ -92,15 +96,18 @@ Plan: 3 of 3
 
 ### TODOs
 
-- [ ] Phase 1 플랜 수립 (`/gsd-plan-phase 1`)
+- [x] Phase 1 플랜 수립 완료
+- [x] Phase 1 공통 인프라 구현 완료 (01-02, 01-03, 01-04)
+- [ ] Phase 2 플랜 수립 (`/gsd-plan-phase 2`)
 
 ---
 
 ## Session Continuity
 
-**Last session**: 2026-05-17 — Phase 1 discuss-phase 완료 (CONTEXT.md 작성)
-**Next session start**: `/gsd-plan-phase 1` → Phase 1 플래닝 시작
+**Last session**: 2026-05-18 — Phase 1 Plan 04 완료 (NaverShoppingPhase1Crawler 쉘 + smoke test, 인간 체크포인트 APPROVED)
+**Stopped at**: Phase 1 전체 완료
+**Next session start**: `/gsd-plan-phase 2` → Phase 2 네이버 쇼핑 1차 플래닝 시작
 
 ---
 
-*Last updated: 2026-05-17*
+*Last updated: 2026-05-18*

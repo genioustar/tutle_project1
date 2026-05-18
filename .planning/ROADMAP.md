@@ -8,7 +8,7 @@
 
 ## Phases
 
-- [ ] **Phase 1: 공통 인프라** — config/models/utils/storage 기반 레이어 구축 + Playwright MCP 연결 스모크 테스트
+- [x] **Phase 1: 공통 인프라** — config/models/utils/storage 기반 레이어 구축 + Playwright MCP 연결 스모크 테스트
 - [ ] **Phase 2: 네이버 쇼핑 1차** — 키워드 입력 → 무한스크롤 → 상품 목록 JSON 저장
 - [ ] **Phase 3: 네이버 블로그 1차** — 키워드 입력 → 블로그 탭 → 목록(광고여부 포함) JSON 저장
 - [ ] **Phase 4: 네이버 쇼핑 2차** — 1차 JSON → 상세 HTML/MD + 리뷰 JSON 저장
@@ -30,9 +30,9 @@
   5. `src/storage/file_writer.py`의 저장 함수가 `encoding="utf-8"`로 JSON/HTML/MD를 기록하고, 출력 디렉토리가 없어도 자동으로 생성한다
 **Plans**: 3 plans
 Plans:
-- [ ] 01-02-PLAN.md — config/utils/models/storage 공통 레이어 구현 + 단위 테스트 5개
-- [ ] 01-03-PLAN.md — BaseCrawler 수정 (_create_context, headless=False) + ARCHITECTURE.md 신규 작성
-- [ ] 01-04-PLAN.md — NaverShoppingPhase1Crawler Phase 2 쉘 + smoke test (실제 브라우저)
+- [x] 01-02-PLAN.md — config/utils/models/storage 공통 레이어 구현 + 단위 테스트 5개
+- [x] 01-03-PLAN.md — BaseCrawler 수정 (_create_context, headless=False) + ARCHITECTURE.md 신규 작성
+- [x] 01-04-PLAN.md — NaverShoppingPhase1Crawler Phase 2 쉘 + smoke test (실제 브라우저)
 
 ### Phase 2: 네이버 쇼핑 1차
 **Goal**: 사용자가 상품명을 입력하면 네이버 쇼핑에서 무한스크롤로 상품 목록을 수집해 JSON으로 저장한다
@@ -86,7 +86,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. 공통 인프라 | 0/3 | Planned | - |
+| 1. 공통 인프라 | 3/3 | COMPLETE | 2026-05-18 |
 | 2. 네이버 쇼핑 1차 | 0/? | Not started | - |
 | 3. 네이버 블로그 1차 | 0/? | Not started | - |
 | 4. 네이버 쇼핑 2차 | 0/? | Not started | - |
@@ -98,12 +98,12 @@ Plans:
 
 | REQ-ID | Phase | Status |
 |--------|-------|--------|
-| CMN-01 | Phase 1 | Pending |
-| CMN-02 | Phase 1 | Pending |
-| CMN-03 | Phase 1 | Pending |
-| CMN-04 | Phase 1 | Pending |
-| CMN-05 | Phase 1 | Pending |
-| CMN-06 | Phase 1 | Pending |
+| CMN-01 | Phase 1 | Complete |
+| CMN-02 | Phase 1 | Complete |
+| CMN-03 | Phase 1 | Complete |
+| CMN-04 | Phase 1 | Complete |
+| CMN-05 | Phase 1 | Complete |
+| CMN-06 | Phase 1 | Complete |
 | SHOP1-01 | Phase 2 | Pending |
 | SHOP1-02 | Phase 2 | Pending |
 | SHOP1-03 | Phase 2 | Pending |
@@ -131,4 +131,4 @@ Plans:
 
 ---
 
-*Last updated: 2026-05-17 — Phase 1 플랜 수립 완료 (3개 PLAN.md)*
+*Last updated: 2026-05-18 — Phase 1 공통 인프라 전체 완료 (3/3 플랜, CMN-01~06 요구사항 완료)*
