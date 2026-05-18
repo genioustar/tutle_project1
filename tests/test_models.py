@@ -69,17 +69,16 @@ def test_shopping_item_missing_product_name_raises():
         ShoppingItem(uid=1, page_url="https://example.com", review_count=0, price=0)
 
 
-def test_shopping_item_non_digit_string_to_zero():
-    """숫자 없는 문자열 → 0 파싱."""
-    item = ShoppingItem(
-        uid=1,
-        product_name="상품",
-        page_url="https://example.com",
-        review_count="리뷰없음",
-        price="가격미정",
-    )
-    assert item.price == 0
-    assert item.review_count == 0
+def test_shopping_item_non_digit_string_raises():
+    """숫자 없는 문자열 → ValidationError 발생 (WR-02: 조용한 0 반환 금지)."""
+    with pytest.raises(ValidationError):
+        ShoppingItem(
+            uid=1,
+            product_name="상품",
+            page_url="https://example.com",
+            review_count="리뷰없음",
+            price="가격미정",
+        )
 
 
 # --- BlogPost 테스트 ---
