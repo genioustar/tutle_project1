@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: phase_complete
+status: ready_to_plan
 last_updated: "2026-05-18T06:00:00.000Z"
 progress:
   total_phases: 5
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 3
   completed_plans: 3
-  percent: 100
+  percent: 40
 ---
 
 # STATE — product-miner
@@ -23,8 +23,8 @@ progress:
 
 ## Current Position
 
-Phase: 01 (공통-인프라) — COMPLETE
-Plan: 3 of 3 완료
+Phase: 2
+Plan: Not started
 | Field | Value |
 |-------|-------|
 | Phase | 1 — 공통 인프라 |
