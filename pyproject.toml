@@ -21,6 +21,9 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "network: 실제 네트워크 연결이 필요한 테스트 (로컬 전용, CI 제외)",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]

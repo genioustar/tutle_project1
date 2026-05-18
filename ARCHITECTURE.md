@@ -1,6 +1,6 @@
 # ARCHITECTURE — product-miner
 
-**최종 업데이트:** 2026-05-18 (Phase 1 공통 인프라 — Plan 03)
+**최종 업데이트:** 2026-05-18 (Phase 1 공통 인프라 — Plan 04)
 
 ---
 
@@ -25,7 +25,8 @@ product-miner/
 │   ├── config.py                      # 크롤러 공통 상수
 │   ├── crawlers/
 │   │   ├── __init__.py
-│   │   └── _base.py                   # BaseCrawler(ABC) — 공통 베이스
+│   │   ├── _base.py                   # BaseCrawler(ABC) — 공통 베이스
+│   │   └── naver_shopping_phase1.py   # NaverShoppingPhase1Crawler — Phase 2 쉘
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── shopping.py                # ShoppingItem Pydantic v2
@@ -46,7 +47,8 @@ product-miner/
 │   ├── test_file_writer.py
 │   ├── test_base_crawler.py
 │   └── crawlers/
-│       └── __init__.py                # Phase 2 smoke test 예정
+│       ├── __init__.py
+│       └── test_phase1_smoke.py       # Phase 1 실제 브라우저 smoke test (로컬 전용)
 ├── output/                            # 크롤링 결과 저장 (gitignore)
 ├── logs/                              # 실행 로그 (gitignore)
 ├── pyproject.toml
@@ -71,6 +73,36 @@ product-miner/
 | USER_AGENT | str | Chrome/147 Windows | Playwright BrowserContext UA |
 | NAVER_LOCALE | str | "ko-KR" | BrowserContext locale |
 | NAVER_TIMEZONE | str | "Asia/Seoul" | BrowserContext timezone_id |
+
+---
+
+### src/crawlers/naver_shopping_phase1.py
+
+**NaverShoppingPhase1Crawler(BaseCrawler)** — 네이버 쇼핑 크롤러 Phase 2 쉘.
+
+```python
+class NaverShoppingPhase1Crawler(BaseCrawler):
+    def __init__(self, keyword: str = "", headless: bool = False) -> None
+    def get_site_name(self) -> str  # → "naver_shopping"
+    async def crawl(self) -> list[dict[str, Any]]  # Phase 1: goto만 수행, 빈 리스트 반환
+```
+
+`crawl()`: `async_playwright → chromium.launch → _create_context → new_page → goto("https://shopping.naver.com/") → close → return []`
+Phase 2에서 검색어 입력·무한스크롤·상품 카드 추출 구현 예정.
+
+`__main__` 블록: `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
+
+---
+
+### tests/crawlers/test_phase1_smoke.py
+
+Phase 1 실제 브라우저 smoke test. CI에서는 `--ignore=tests/crawlers`로 제외, 로컬에서만 실행.
+
+| 테스트 | 검증 내용 |
+|--------|-----------|
+| test_webdriver_patch_on_naver_shopping | navigator.webdriver가 None(JS undefined)인지 확인 |
+| test_naver_shopping_page_loads | shopping.naver.com URL 정상 접근 및 selector 존재 확인 |
+| test_crawl_returns_empty_list_in_phase1 | get_site_name(), keyword 속성 타입 검증 |
 
 ---
 

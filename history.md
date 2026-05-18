@@ -1,6 +1,19 @@
 # 변경 이력
 
 ## 2026-05-18
+- [Phase 1 Plan 04] NaverShoppingPhase1Crawler Phase 2 쉘 + smoke test 구현
+  - [src/crawlers/naver_shopping_phase1.py] NaverShoppingPhase1Crawler(BaseCrawler) 신규 구현
+    - get_site_name() → "naver_shopping", crawl() Phase 2 쉘 (goto만 수행 → return [])
+    - __main__ 블록: input("검색 키워드를 입력하세요: ") → asyncio.run(crawl())
+  - [tests/crawlers/test_phase1_smoke.py] Phase 1 실제 브라우저 smoke test 3개 추가 (로컬 전용)
+    - test_webdriver_patch_on_naver_shopping: navigator.webdriver === None(JS undefined) 확인
+    - test_naver_shopping_page_loads: shopping.naver.com 차단 없이 접근 확인 (URL 기반)
+    - test_crawl_returns_empty_list_in_phase1: 크롤러 속성 타입 검증
+  - [pyproject.toml] pytest markers에 network 마크 등록 (PytestUnknownMarkWarning 제거)
+  - [ARCHITECTURE.md] naver_shopping_phase1.py, test_phase1_smoke.py 섹션 추가
+  - 편차: response.ok 검증 제거 — 네이버 쇼핑 /ns/home 리디렉션 후 HTTP 405 반환하나 브라우저에서 정상 렌더링됨. URL 기반 검증으로 대체 (Rule 1 Bug fix)
+  - 편차: wait_until="domcontentloaded" 후 빈 제목 — SPA 특성. URL 기반 검증으로 대체 (Rule 1 Bug fix)
+
 - [Phase 1 Plan 03] _base.py 수정 및 ARCHITECTURE.md 전면 재작성
   - [_base.py] D-04 → D-04b SUPERSEDED 처리
     - SUPERSEDED: D-04 (browser_evaluate로 매 navigate 전 webdriver 주입) → D-04b (context.add_init_script 1회 등록)로 대체
