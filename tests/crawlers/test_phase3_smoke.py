@@ -24,6 +24,12 @@ def test_filename_sanitize_unit():
     assert _sanitize_filename("일반키워드") == "일반키워드"
 
 
+def test_blog_crawler_site_name():
+    """get_site_name() → 'naver_blog' 반환 검증."""
+    crawler = NaverBlogPhase1Crawler(keyword=TEST_KEYWORD)
+    assert crawler.get_site_name() == "naver_blog"
+
+
 @pytest.mark.network
 async def test_blog_search_and_tab_click():
     """BLOG1-01, BLOG1-02: crawl() 호출 후 블로그탭 이동 확인."""
