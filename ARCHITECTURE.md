@@ -47,11 +47,14 @@ product-miner/
 │   ├── test_models.py
 │   ├── test_file_writer.py
 │   ├── test_base_crawler.py
+│   ├── test_parse_price_text.py       # _parse_price_text 배송비 버그 픽스 검증 5종 (Phase 4 Task 1)
+│   ├── test_phase2_crawler.py         # Phase 4 이어하기 로직 단위 테스트 7종 스텁 (Wave 1 활성화 예정)
 │   └── crawlers/
 │       ├── __init__.py
 │       ├── test_phase1_smoke.py       # Phase 1 실제 브라우저 smoke test (로컬 전용)
 │       ├── test_phase2_smoke.py       # Phase 2 smoke test 3종 (네트워크 필요, @pytest.mark.network)
-│       └── test_phase3_smoke.py       # Phase 3 smoke test 5종 (네트워크 필요, @pytest.mark.network)
+│       ├── test_phase3_smoke.py       # Phase 3 smoke test 5종 (네트워크 필요, @pytest.mark.network)
+│       └── test_phase4_smoke.py       # Phase 4 smoke test 4종 스텁 (Wave 1 활성화 예정, @pytest.mark.network)
 ├── output/                            # 크롤링 결과 저장 (gitignore)
 ├── logs/                              # 실행 로그 (gitignore)
 ├── pyproject.toml

@@ -1,11 +1,14 @@
 # 변경 이력
 
-## 2026-05-20 (Phase 4 — Plan 01 Task 1)
-- [Phase 4] `_parse_price_text` 배송비 역전 버그 픽스 (naver_shopping_phase1.py)
+## 2026-05-20 (Phase 4 — Plan 01 Task 1~2)
+- [Phase 4 Task 1] `_parse_price_text` 배송비 역전 버그 픽스 (naver_shopping_phase1.py)
   - `"79,900원\n2,500원 배송"` → 기존 `(2500, 79900, None)` 오파싱 → 수정 후 `(79900, None, None)` 정상 반환
   - 수정 내용: '배송' 키워드가 포함된 라인을 가격 파싱에서 제외하는 로직 추가 (방향 B)
   - `tests/test_parse_price_text.py` 신규 추가 — 배송비 관련 테스트 5개 (TDD RED→GREEN)
   - 기존 34개 + 신규 5개 = 39개 전체 통과 확인
+- [Phase 4 Task 2] 단위 테스트 스텁 + smoke 테스트 스텁 생성
+  - `tests/test_phase2_crawler.py` 신규 생성 — 이어하기 로직 단위 테스트 7개 스텁 (Wave 1 활성화 예정)
+  - `tests/crawlers/test_phase4_smoke.py` 신규 생성 — smoke 테스트 4개 스텁 (@pytest.mark.network, Wave 1 활성화 예정)
 
 ---
 
