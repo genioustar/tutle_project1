@@ -20,11 +20,17 @@ class ShoppingItem(BaseModel):
     page_url: str
     review_count: int
     price: int
+    original_price: int | None = None   # 정상가격 — 할인 없으면 None (D-04)
+    discount_rate: int | None = None    # 할인율 % 정수 — 할인 없으면 None (D-04)
+    mall_name: str = ""                 # 업체명 (D-04)
+    is_ad: bool = False                 # 광고 여부 (D-04)
 
-    @field_validator("price", "review_count", mode="before")
+    @field_validator("price", "review_count", "original_price", mode="before")
     @classmethod
     def parse_korean_number(cls, value: Any) -> Any:
-        """'12,900원' → 12900, '1,234개' → 1234 변환."""
+        """'12,900원' → 12900, '1,234개' → 1234 변환. None은 그대로 통과."""
+        if value is None:
+            return value
         if isinstance(value, str):
             digits = re.sub(r"[^\d]", "", value)
             if not digits:
