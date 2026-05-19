@@ -1,6 +1,6 @@
 # ARCHITECTURE — product-miner
 
-**최종 업데이트:** 2026-05-18 (Phase 1 공통 인프라 — Plan 04)
+**최종 업데이트:** 2026-05-19 (Phase 2 네이버 쇼핑 1차 — Plan 03)
 
 ---
 
@@ -49,7 +49,7 @@ product-miner/
 │   └── crawlers/
 │       ├── __init__.py
 │       ├── test_phase1_smoke.py       # Phase 1 실제 브라우저 smoke test (로컬 전용)
-│       └── test_phase2_smoke.py       # Phase 2 smoke test 스텁 (Wave 1 완료 후 활성화)
+│       └── test_phase2_smoke.py       # Phase 2 smoke test 3종 (네트워크 필요, @pytest.mark.network)
 ├── output/                            # 크롤링 결과 저장 (gitignore)
 ├── logs/                              # 실행 로그 (gitignore)
 ├── pyproject.toml
@@ -80,17 +80,52 @@ product-miner/
 
 ### src/crawlers/naver_shopping_phase1.py
 
-**NaverShoppingPhase1Crawler(BaseCrawler)** — 네이버 쇼핑 크롤러 Phase 2 쉘.
+**NaverShoppingPhase1Crawler(BaseCrawler)** — 네이버 쇼핑 키워드 검색 후 상품 목록 수집 크롤러.
+
+**셀렉터 상수** (Wave 0 DOM 확인 후 확정 — 02-01-SUMMARY.md D-02, D-04, D-09, D-12):
+
+| 상수 | 값 | 용도 |
+|------|----|------|
+| `SEARCH_INPUT_SELECTOR` | `div[class*="gnbSearch"] input` | 검색창 |
+| `CARD_CONTAINER_SELECTOR` | `#composite-card-list` | 카드 컨테이너 |
+| `NAME_SELECTOR` | `[id^="basic_product_card_information_"] strong` | 상품명 |
+| `PRICE_SELECTOR` | `[class*="productCardPrice"]` | 가격 영역 |
+| `REVIEW_SELECTOR` | `[class*="productCardReview"] span:nth-child(2)` | 리뷰수 |
+| `LINK_SELECTOR` | `a[class*="basicProductCard_link"]` | 상품 링크 |
+| `MALL_NAME_SELECTOR` | `[class*="mall_name"]` | 업체명 |
+| `AD_INDICATOR_SELECTOR` | `[class*="productCardMallLink"] button svg` | 광고 아이콘 |
+
+**모듈 레벨 헬퍼:**
+
+```python
+def _parse_price_text(text: str) -> tuple[int, int | None, int | None]
+```
+
+가격 영역 inner_text에서 `(price, original_price, discount_rate)` 튜플 반환.
+- 할인 있는 경우: `"할인 전 판매가\n27,900원\n21%\n할인\n21,900"` → `(21900, 27900, 21)`
+- 할인 없는 경우: `"21,900"` → `(21900, None, None)`
+
+**클래스:**
 
 ```python
 class NaverShoppingPhase1Crawler(BaseCrawler):
     def __init__(self, keyword: str = "", headless: bool = False) -> None
-    def get_site_name(self) -> str  # → "naver_shopping"
-    async def crawl(self) -> list[dict[str, Any]]  # Phase 1: goto만 수행, 빈 리스트 반환
+    def get_site_name(self) -> str                          # → "naver_shopping"
+    async def _search(page) -> None                         # goto + 봇인증 대기 + fill + Enter
+    async def _scroll_to_bottom(page) -> None               # SCROLL_COUNT회 wheel, scrollHeight 조기 종료
+    async def _extract_items(page) -> list[ShoppingItem]    # #composite-card-list > * 순회, 9개 필드 추출
+    async def crawl() -> list[dict[str, Any]]               # 3개 메서드 오케스트레이션 + write_json 저장
 ```
 
-`crawl()`: `async_playwright → chromium.launch → _create_context → new_page → goto("https://shopping.naver.com/") → close → return []`
-Phase 2에서 검색어 입력·무한스크롤·상품 카드 추출 구현 예정.
+`_search(page)`: `goto("https://shopping.naver.com/")` → `run_in_executor(None, input, ...)` 봇 탐지 인증 대기 → `fill(SEARCH_INPUT_SELECTOR, keyword)` → `press("Enter")` → `move_delay()` 대기.
+
+`_scroll_to_bottom(page)`: `SCROLL_COUNT`회 `page.mouse.wheel(0, SCROLL_PIXELS)`, 각 스크롤 후 `document.documentElement.scrollHeight` 비교로 변화 없으면 조기 종료.
+
+`_extract_items(page)`: `#composite-card-list > *` 전체 순회 → `[id^="basic_product_card_information_"]` count() 체크로 카드 확인 → 9개 필드 추출 → `ValidationError`/`ValueError` 시 스킵 + 경고 로그.
+
+`crawl()`: `async_playwright → chromium.launch → _create_context → new_page` → `_search` → `_scroll_to_bottom` → `_extract_items` → `browser.close` → `write_json` 저장 → `list[dict]` 반환.
+
+**의존성:** `src/config.py`(SCROLL_COUNT, SCROLL_PIXELS), `src/models/shopping.py`(ShoppingItem), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, scroll_delay, move_delay)
 
 `__main__` 블록: `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
 
@@ -128,19 +163,24 @@ class BaseCrawler(ABC):
 
 ### src/models/shopping.py
 
-**ShoppingItem(BaseModel)** — 네이버 쇼핑 상품 스키마.
+**ShoppingItem(BaseModel)** — 네이버 쇼핑 상품 스키마 (9개 필드).
 
 ```python
 class ShoppingItem(BaseModel):
     uid: int
     product_name: str
     page_url: str
-    review_count: int  # field_validator: "1,234개" → 1234
-    price: int         # field_validator: "12,900원" → 12900
+    review_count: int           # field_validator: "1,234개" → 1234
+    price: int                  # field_validator: "12,900원" → 12900
+    original_price: int | None = None   # 정상가격 — 할인 없으면 None (D-04)
+    discount_rate: int | None = None    # 할인율 % 정수 — 할인 없으면 None (D-04)
+    mall_name: str = ""                 # 업체명 (D-04)
+    is_ad: bool = False                 # 광고 여부 (D-04)
 ```
 
-`parse_korean_number(value: Any)`: `re.sub(r"[^\d]", "", value)` 로 숫자만 추출.
-uid 순번(1부터 시작) 부여는 Phase 2 크롤러에서 `enumerate(raw_items, start=1)`로 처리.
+`parse_korean_number(value: Any)`: `re.sub(r"[^\d]", "", value)` 로 숫자만 추출. `None`은 그대로 통과.
+적용 대상 필드: `price`, `review_count`, `original_price`.
+uid 순번(1부터 시작) 부여는 크롤러 `_extract_items()`에서 `uid` 카운터로 처리.
 
 ---
 
@@ -211,7 +251,7 @@ def write_md(content: str, path: Path) -> None
 [input() 키워드 입력]
       |
       v
-[NaverShoppingPhase1Crawler(keyword=keyword)]  ← Phase 2에서 구현
+[NaverShoppingPhase1Crawler(keyword=keyword)]
       |
       v
 [BaseCrawler._create_context(browser)]
@@ -220,11 +260,20 @@ def write_md(content: str, path: Path) -> None
   context.add_init_script(webdriver → undefined)
       |
       v
-[page.goto("https://shopping.naver.com/")] — Phase 2에서 검색/스크롤 구현
+[_search(page)]
+  goto("https://shopping.naver.com/") → 봇 탐지 인증 대기 → fill + Enter
+      |
+      v
+[_scroll_to_bottom(page)]
+  SCROLL_COUNT회 mouse.wheel(0, SCROLL_PIXELS) — scrollHeight 조기 종료
+      |
+      v
+[_extract_items(page)]
+  #composite-card-list > * 순회 → 9개 필드 추출
       |
       v
 [ShoppingItem 검증]
-  ValidationError → 스킵 + 경고 로그
+  ValidationError/ValueError → 스킵 + 경고 로그
       |
       v
 [write_json([item.model_dump() for item in items], output_path)]
