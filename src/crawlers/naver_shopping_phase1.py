@@ -27,11 +27,11 @@ logger = logging.getLogger(__name__)
 
 # 셀렉터 상수 — Wave 0 체크포인트(02-01-SUMMARY.md)에서 확정된 값 (D-02, D-04, D-09, D-12)
 SEARCH_INPUT_SELECTOR: str = 'div[class*="gnbSearch"] input'
-CARD_CONTAINER_SELECTOR: str = "#composite-card-list"
-NAME_SELECTOR: str = '[id^="basic_product_card_information_"] strong'
-PRICE_SELECTOR: str = '[class*="productCardPrice"]'
-REVIEW_SELECTOR: str = '[class*="productCardReview"] span:nth-child(2)'
+CARD_SELECTOR: str = 'li[class*="composite_card_container"]'
 LINK_SELECTOR: str = 'a[class*="basicProductCard_link"]'
+NAME_SELECTOR: str = "strong"
+PRICE_SELECTOR: str = '[class*="productCardPrice"]'
+REVIEW_SELECTOR: str = '[class*="productCardReview"] span'
 MALL_NAME_SELECTOR: str = '[class*="mall_name"]'
 AD_INDICATOR_SELECTOR: str = '[class*="productCardMallLink"] button svg'
 
@@ -39,15 +39,21 @@ AD_INDICATOR_SELECTOR: str = '[class*="productCardMallLink"] button svg'
 def _parse_price_text(text: str) -> tuple[int, int | None, int | None]:
     """가격 영역 inner_text에서 (price, original_price, discount_rate) 파싱.
 
+    배송비 포함 텍스트에서 '배송' 키워드가 포함된 라인을 제거 후 파싱.
+
     텍스트 형식 예시:
-      "할인 전 판매가\\n27,900원\\n21%\\n할인\\n21,900"  → (21900, 27900, 21)
-      "21,900"                                           → (21900, None, None)
+      "할인 전 판매가\\n27,900원\\n21%\\n할인\\n21,900"   → (21900, 27900, 21)
+      "21,900"                                            → (21900, None, None)
+      "79,900원\\n2,500원 배송"                           → (79900, None, None)
     """
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     numbers: list[int] = []
     discount_rate: int | None = None
 
     for line in lines:
+        # '배송' 키워드가 포함된 라인은 배송비로 간주 — 가격 파싱에서 제외
+        if "배송" in line:
+            continue
         if "%" in line:
             m = re.search(r"(\d+)", line)
             if m:
@@ -126,23 +132,29 @@ class NaverShoppingPhase1Crawler(BaseCrawler):
 
     async def _extract_items(self, page) -> list[ShoppingItem]:
         """전체 스크롤 완료 후 상품 카드를 일괄 추출한다 (D-04, D-09)."""
-        cards = await page.locator(CARD_CONTAINER_SELECTOR).locator("> *").all()
-        logger.info("카드 후보 %d개 발견", len(cards))
+        cards = await page.locator(CARD_SELECTOR).all()
+        logger.info("상품 카드 %d개 발견", len(cards))
 
         items: list[ShoppingItem] = []
-        uid = 0
 
+        uid = 0
         for card in cards:
-            # 상품 카드인지 확인 — basic_product_card_information_ id 존재 여부로 판별
-            if await card.locator('[id^="basic_product_card_information_"]').count() == 0:
+            # strong 없는 카드(광고 배너 등)는 상품 카드가 아니므로 스킵
+            if await card.locator(NAME_SELECTOR).count() == 0:
                 continue
             uid += 1
 
             try:
                 product_name: str = await card.locator(NAME_SELECTOR).first.inner_text()
 
-                # URL — href는 광고 리다이렉트이므로 data-shp-contents-dtl JSON에서 click_url 추출 (D-04)
-                link_el = card.locator(LINK_SELECTOR).first
+                # URL — li 내부 LINK_SELECTOR에서 data-shp-contents-dtl JSON의 click_url 추출 (D-04)
+                # .first는 요소가 없어도 Locator를 반환해 get_attribute에서 타임아웃이 발생하므로
+                # .all()로 존재 여부를 먼저 확인한다
+                link_els = await card.locator(LINK_SELECTOR).all()
+                if not link_els:
+                    logger.warning("링크 요소 없음 (uid=%d) — 스킵", uid)
+                    continue
+                link_el = link_els[0]
                 dtl_raw = await link_el.get_attribute("data-shp-contents-dtl") or "[]"
                 dtl: list[dict[str, str]] = json.loads(html_mod.unescape(dtl_raw))
                 page_url: str = next(
@@ -157,10 +169,14 @@ class NaverShoppingPhase1Crawler(BaseCrawler):
                 price_text: str = await card.locator(PRICE_SELECTOR).first.inner_text()
                 price, original_price, discount_rate = _parse_price_text(price_text)
 
-                # 리뷰수 — 신상품은 리뷰 영역 자체가 없으므로 count() 체크 후 "0" 대체
+                # 리뷰수 — 리뷰 영역 span 전체 순회 후 숫자가 있는 첫 span 선택
+                # span:nth-child(2) 고정 인덱스는 "별점" 레이블을 반환할 수 있으므로 동적 탐색
                 review_str: str = "0"
-                if await card.locator(REVIEW_SELECTOR).count() > 0:
-                    review_str = await card.locator(REVIEW_SELECTOR).first.inner_text()
+                for span in await card.locator(REVIEW_SELECTOR).all():
+                    text = (await span.inner_text()).strip()
+                    if re.search(r"\d", text):
+                        review_str = text
+                        break
 
                 # 업체명
                 mall_name: str = ""

@@ -1,5 +1,14 @@
 # 변경 이력
 
+## 2026-05-20 (Phase 4 — Plan 01 Task 1)
+- [Phase 4] `_parse_price_text` 배송비 역전 버그 픽스 (naver_shopping_phase1.py)
+  - `"79,900원\n2,500원 배송"` → 기존 `(2500, 79900, None)` 오파싱 → 수정 후 `(79900, None, None)` 정상 반환
+  - 수정 내용: '배송' 키워드가 포함된 라인을 가격 파싱에서 제외하는 로직 추가 (방향 B)
+  - `tests/test_parse_price_text.py` 신규 추가 — 배송비 관련 테스트 5개 (TDD RED→GREEN)
+  - 기존 34개 + 신규 5개 = 39개 전체 통과 확인
+
+---
+
 ## 2026-05-19 (Phase 3 완료)
 - [Phase 3] 네이버 블로그 1차 크롤러 구현 완료 (NaverBlogPhase1Crawler)
 

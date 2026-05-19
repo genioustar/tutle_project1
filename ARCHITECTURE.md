@@ -104,8 +104,10 @@ def _parse_price_text(text: str) -> tuple[int, int | None, int | None]
 ```
 
 가격 영역 inner_text에서 `(price, original_price, discount_rate)` 튜플 반환.
+'배송' 키워드가 포함된 라인을 제외하고 파싱해 배송비가 price로 오파싱되는 버그를 수정 (Phase 4 Task 1).
 - 할인 있는 경우: `"할인 전 판매가\n27,900원\n21%\n할인\n21,900"` → `(21900, 27900, 21)`
 - 할인 없는 경우: `"21,900"` → `(21900, None, None)`
+- 배송비 포함 경우: `"79,900원\n2,500원 배송"` → `(79900, None, None)` (배송 라인 제외)
 
 **클래스:**
 
