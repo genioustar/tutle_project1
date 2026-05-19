@@ -1,5 +1,9 @@
 """Phase 3 smoke test — 실제 브라우저 + 네트워크 필요.
 
+주의: @pytest.mark.network 테스트는 각각 독립적으로 crawl()을 호출한다.
+전체 실행 시 봇 인증 프롬프트가 4회 발생한다.
+단일 테스트 실행: pytest tests/crawlers/test_phase3_smoke.py::test_json_output_saved -v -s
+
 CI 실행 시 제외: python -m pytest tests/ --ignore=tests/crawlers
 로컬 실행: python -m pytest tests/crawlers/test_phase3_smoke.py -v -s
 """
