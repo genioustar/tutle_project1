@@ -75,7 +75,7 @@ class NaverBlogPhase1Crawler(BaseCrawler):
         await asyncio.sleep(click_delay())
 
         # 봇 탐지 인증 완료 대기 — 사용자가 직접 인증 후 Enter 입력
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         await loop.run_in_executor(
             None,
             input,
