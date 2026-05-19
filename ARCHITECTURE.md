@@ -205,9 +205,10 @@ Phase 3 네이버 블로그 1차 크롤러 smoke test. CI에서는 `--ignore=tes
 |--------|-----------|
 | test_filename_sanitize_unit | `_sanitize_filename()` 금지문자 → 언더스코어 치환 검증 (로컬 실행 가능) |
 | test_blog_crawler_site_name | `get_site_name()` → `"naver_blog"` 반환 검증 |
-| test_blog_search_and_tab | naver.com 검색 + 블로그 탭 이동 성공 확인 (`@pytest.mark.network`) |
-| test_blog_extract_posts | `_extract_posts()` BlogPost 리스트 반환 검증 (`@pytest.mark.network`) |
-| test_blog_crawl_saves_json | `crawl()` JSON 파일 저장 + 반환값 검증 (`@pytest.mark.network`) |
+| test_blog_search_and_tab_click | naver.com 검색 + 블로그 탭 이동 성공 확인 (`@pytest.mark.network`) |
+| test_blog_posts_extracted | 게시글 1개 이상 수집, 5개 필드 모두 존재 확인 (`@pytest.mark.network`) |
+| test_is_ad_field_is_bool | 모든 항목의 is_ad 필드가 bool 타입임 확인 (`@pytest.mark.network`) |
+| test_json_output_saved | JSON 파일 저장 + 반환값 필드 검증 (`@pytest.mark.network`) |
 
 ---
 
