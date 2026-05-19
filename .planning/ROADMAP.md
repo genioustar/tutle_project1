@@ -9,7 +9,7 @@
 ## Phases
 
 - [x] **Phase 1: 공통 인프라** — config/models/utils/storage 기반 레이어 구축 + Playwright MCP 연결 스모크 테스트
-- [ ] **Phase 2: 네이버 쇼핑 1차** — 키워드 입력 → 무한스크롤 → 상품 목록 JSON 저장
+- [x] **Phase 2: 네이버 쇼핑 1차** — 키워드 입력 → 무한스크롤 → 상품 목록 JSON 저장
 - [ ] **Phase 3: 네이버 블로그 1차** — 키워드 입력 → 블로그 탭 → 목록(광고여부 포함) JSON 저장
 - [ ] **Phase 4: 네이버 쇼핑 2차** — 1차 JSON → 상세 HTML/MD + 리뷰 JSON 저장
 - [ ] **Phase 5: 네이버 블로그 2차** — 1차 JSON → 본문 HTML/MD + index.json 저장
@@ -41,10 +41,14 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. `python src/crawlers/naver_shopping_phase1.py` 실행 후 "에어팟"을 입력하면 `https://shopping.naver.com/`에서 검색이 실행되고, `SCROLL_COUNT`회 스크롤 후 `output/naver_shopping/phase1_에어팟_{YYYYMMDD}.json`이 생성된다
   2. 저장된 JSON을 열면 각 항목에 `uid`(1부터 시작 정수), `product_name`, `page_url`, `review_count`(정수), `price`(정수, "12,900원" → 12900) 필드가 모두 존재한다
-  3. `[class^="basicList_item"]` prefix 패턴으로 상품 카드를 선택하며, CSS Modules 해시가 바뀌어도 셀렉터가 동작한다
+  3. `#composite-card-list > *`를 순회하며 `[id^="basic_product_card_information_"]` count() > 0인 요소만 상품 카드로 확인한다 (`[class^="basicList_item"]`는 Wave 0 DOM 확인에서 매칭 0개로 판명 — 02-01-SUMMARY.md D-09)
   4. `scrollHeight` 비교로 더 이상 새 상품이 로드되지 않으면 `SCROLL_COUNT` 이전에도 루프가 조기 종료된다
-  5. URL 없는 상품 카드는 Pydantic ValidationError로 필터링되어 JSON에 포함되지 않고 경고 로그가 출력된다
-**Plans**: TBD
+  5. URL 없는 상품 카드는 `if not page_url: logger.warning(...); continue`로 스킵되어 JSON에 포함되지 않고 경고 로그가 출력된다 (Pydantic ValidationError는 숫자 파싱 실패 등 다른 잘못된 데이터에서 발생)
+**Plans**: 3 plans
+Plans:
+- [x] 02-01-PLAN.md — config.py SCROLL_PIXELS 추가 + smoke 테스트 스텁 + DOM 셀렉터 확인 체크포인트
+- [x] 02-02-PLAN.md — crawl() 메서드 전체 구현 (_search, _scroll_to_bottom, _extract_items) + smoke 테스트 활성화
+- [x] 02-03-PLAN.md — ARCHITECTURE.md + history.md Phase 2 반영 업데이트
 
 ### Phase 3: 네이버 블로그 1차
 **Goal**: 사용자가 키워드를 입력하면 네이버 블로그 검색 결과에서 글 목록(광고여부 포함)을 수집해 JSON으로 저장한다
@@ -55,7 +59,11 @@ Plans:
   2. 저장된 JSON 각 항목에 `uid`(1부터 시작), `author`(글쓴이), `is_ad`(bool), `title`(글제목), `url` 필드가 모두 존재한다
   3. `is_ad` 판별이 `li.bx .user_info svg` 존재 여부로 수행되며, 광고 포스트는 `"is_ad": true`로 저장되고 일반 포스트는 `"is_ad": false`로 저장된다
   4. 파일명에 사용된 키워드가 `/`, `\`, `:` 등 파일시스템 금지 문자를 포함해도 sanitize 처리 후 정상 저장된다
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [x] 03-01-PLAN.md — smoke 테스트 스텁 생성 + Wave 0 DOM 셀렉터 확인 체크포인트
+- [x] 03-02-PLAN.md — NaverBlogPhase1Crawler 전체 구현 (_search, _click_blog_tab, _extract_posts, crawl)
+- [x] 03-03-PLAN.md — ARCHITECTURE.md + history.md Phase 3 반영 업데이트
 
 ### Phase 4: 네이버 쇼핑 2차
 **Goal**: Phase 2 JSON을 입력받아 각 상품의 상세 HTML과 리뷰를 수집하고, 중간 실패 시 재실행해도 이미 처리한 항목을 건너뛴다
@@ -87,8 +95,8 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. 공통 인프라 | 3/3 | COMPLETE | 2026-05-18 |
-| 2. 네이버 쇼핑 1차 | 0/? | Not started | - |
-| 3. 네이버 블로그 1차 | 0/? | Not started | - |
+| 2. 네이버 쇼핑 1차 | 3/3 | COMPLETE | 2026-05-19 |
+| 3. 네이버 블로그 1차 | 0/3 | Planned | - |
 | 4. 네이버 쇼핑 2차 | 0/? | Not started | - |
 | 5. 네이버 블로그 2차 | 0/? | Not started | - |
 
@@ -104,11 +112,11 @@ Plans:
 | CMN-04 | Phase 1 | Complete |
 | CMN-05 | Phase 1 | Complete |
 | CMN-06 | Phase 1 | Complete |
-| SHOP1-01 | Phase 2 | Pending |
-| SHOP1-02 | Phase 2 | Pending |
-| SHOP1-03 | Phase 2 | Pending |
-| SHOP1-04 | Phase 2 | Pending |
-| SHOP1-05 | Phase 2 | Pending |
+| SHOP1-01 | Phase 2 | Complete |
+| SHOP1-02 | Phase 2 | Complete |
+| SHOP1-03 | Phase 2 | Complete |
+| SHOP1-04 | Phase 2 | Complete |
+| SHOP1-05 | Phase 2 | Complete |
 | BLOG1-01 | Phase 3 | Pending |
 | BLOG1-02 | Phase 3 | Pending |
 | BLOG1-03 | Phase 3 | Pending |
@@ -131,4 +139,4 @@ Plans:
 
 ---
 
-*Last updated: 2026-05-18 — Phase 1 공통 인프라 전체 완료 (3/3 플랜, CMN-01~06 요구사항 완료)*
+*Last updated: 2026-05-19 — Phase 3 플랜 수립 완료 (3/3 플랜 작성, BLOG1-01~05 실행 대기)*

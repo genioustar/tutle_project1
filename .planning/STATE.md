@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: unknown
-last_updated: "2026-05-19T00:44:42Z"
+status: ready_to_plan
+last_updated: "2026-05-19T04:47:17.901Z"
 progress:
   total_phases: 5
-  completed_phases: 1
-  total_plans: 6
+  completed_phases: 3
+  total_plans: 9
   completed_plans: 6
-  percent: 100
+  percent: 60
 ---
 
 # STATE — product-miner
@@ -23,8 +23,8 @@ progress:
 
 ## Current Position
 
-Phase: --phase (02) — EXECUTING
-Plan: 1 of --name
+Phase: 4
+Plan: Not started
 | Field | Value |
 |-------|-------|
 | Phase | 1 — 공통 인프라 |
