@@ -1,6 +1,6 @@
 # ARCHITECTURE — product-miner
 
-**최종 업데이트:** 2026-05-19 (Phase 2 네이버 쇼핑 1차 — Plan 03)
+**최종 업데이트:** 2026-05-19 (Phase 3 네이버 블로그 1차 — Plan 03)
 
 ---
 
@@ -26,7 +26,8 @@ product-miner/
 │   ├── crawlers/
 │   │   ├── __init__.py
 │   │   ├── _base.py                   # BaseCrawler(ABC) — 공통 베이스
-│   │   └── naver_shopping_phase1.py   # NaverShoppingPhase1Crawler — Phase 2 쉘
+│   │   ├── naver_shopping_phase1.py   # NaverShoppingPhase1Crawler — 네이버 쇼핑 1차 크롤러
+│   │   └── naver_blog_phase1.py       # NaverBlogPhase1Crawler — 네이버 블로그 1차 크롤러 (Phase 3 신규)
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── shopping.py                # ShoppingItem Pydantic v2
@@ -49,7 +50,8 @@ product-miner/
 │   └── crawlers/
 │       ├── __init__.py
 │       ├── test_phase1_smoke.py       # Phase 1 실제 브라우저 smoke test (로컬 전용)
-│       └── test_phase2_smoke.py       # Phase 2 smoke test 3종 (네트워크 필요, @pytest.mark.network)
+│       ├── test_phase2_smoke.py       # Phase 2 smoke test 3종 (네트워크 필요, @pytest.mark.network)
+│       └── test_phase3_smoke.py       # Phase 3 smoke test 5종 (네트워크 필요, @pytest.mark.network)
 ├── output/                            # 크롤링 결과 저장 (gitignore)
 ├── logs/                              # 실행 로그 (gitignore)
 ├── pyproject.toml
@@ -87,11 +89,11 @@ product-miner/
 | 상수 | 값 | 용도 |
 |------|----|------|
 | `SEARCH_INPUT_SELECTOR` | `div[class*="gnbSearch"] input` | 검색창 |
-| `CARD_CONTAINER_SELECTOR` | `#composite-card-list` | 카드 컨테이너 |
-| `NAME_SELECTOR` | `[id^="basic_product_card_information_"] strong` | 상품명 |
+| `CARD_SELECTOR` | `li[class*="composite_card_container"]` | 카드 단위 LI (DOM 진단으로 확정) |
+| `LINK_SELECTOR` | `a[class*="basicProductCard_link"]` | 카드 내 URL 전용 링크 (data-shp-contents-dtl → click_url) |
+| `NAME_SELECTOR` | `strong` | 상품명 (카드 내 첫 strong) |
 | `PRICE_SELECTOR` | `[class*="productCardPrice"]` | 가격 영역 |
-| `REVIEW_SELECTOR` | `[class*="productCardReview"] span:nth-child(2)` | 리뷰수 |
-| `LINK_SELECTOR` | `a[class*="basicProductCard_link"]` | 상품 링크 |
+| `REVIEW_SELECTOR` | `[class*="productCardReview"] span` | 리뷰수 (span 전체 순회 후 숫자 있는 첫 span 선택) |
 | `MALL_NAME_SELECTOR` | `[class*="mall_name"]` | 업체명 |
 | `AD_INDICATOR_SELECTOR` | `[class*="productCardMallLink"] button svg` | 광고 아이콘 |
 
@@ -131,6 +133,58 @@ class NaverShoppingPhase1Crawler(BaseCrawler):
 
 ---
 
+### src/crawlers/naver_blog_phase1.py
+
+**NaverBlogPhase1Crawler(BaseCrawler)** — 네이버 블로그 키워드 검색 후 게시글 목록 수집 크롤러 (Phase 3 신규).
+
+**셀렉터 상수** (03-01 Wave 0 DOM 확인 후 확정 — 기존 가정값 A1~A7 전면 교체):
+
+| 상수 | 값 | 용도 |
+|------|----|------|
+| `SEARCH_INPUT_SELECTOR` | `input#query` | 검색창 (A5 일치 확인) |
+| `BLOG_TAB_SELECTOR` | `a.tab[href*="ssc=tab.blog.all"]` | 블로그 탭 CSS 폴백 (A7 확정) |
+| `BLOG_CARD_SELECTOR` | `._fe_view_power_content` | 블로그 카드 (SDS 컴포넌트 내부 클래스, A1 교체) |
+| `_BLOG_POST_URL_PATTERN` | `re.compile(r"https://blog\.naver\.com/\w+/\d+")` | 제목+URL 추출 패턴 (A2 교체) |
+| `_BLOG_AUTHOR_URL_PATTERN` | `re.compile(r"https?://blog\.naver\.com/\w+$")` | 작성자 추출 패턴 (A3 교체) |
+| `_DEFAULT_IS_AD` | `False` | 광고 기본값 (A4 — DOM 판별 불가) |
+| `_MIN_TITLE_LEN` | `5` | 유효 제목 최소 길이 |
+
+**모듈 레벨 헬퍼:**
+
+```python
+def _sanitize_filename(text: str) -> str
+```
+
+파일명 금지문자(`/ \\ : * ? " < > |`)를 언더스코어로 교체. 출력 경로 생성에 사용 (BLOG1-05).
+
+**클래스:**
+
+```python
+class NaverBlogPhase1Crawler(BaseCrawler):
+    def __init__(self, keyword: str = "", headless: bool = False) -> None
+    def get_site_name(self) -> str                          # → "naver_blog"
+    async def _search(page) -> None                         # naver.com 홈 goto + 봇 탐지 대기 + fill + Enter
+    async def _click_blog_tab(page) -> None                 # role="tab" name="블로그" 우선, CSS 폴백
+    async def _extract_posts(page) -> list[BlogPost]        # 카드 순회 → URL 패턴 기반 제목/작성자 추출
+    async def crawl() -> list[dict[str, Any]]               # 검색→탭 클릭→추출→JSON 저장 오케스트레이션
+```
+
+`_search(page)`: `goto("https://www.naver.com/")` → `run_in_executor(None, input, ...)` 봇 탐지 인증 대기 → `fill(SEARCH_INPUT_SELECTOR, keyword)` → `press("Enter")` → `move_delay()` 대기.
+
+`_click_blog_tab(page)`: `page.get_by_role("tab", name="블로그")` 우선 클릭, count() == 0이면 `BLOG_TAB_SELECTOR`로 폴백 (A7).
+
+`_extract_posts(page)`: `BLOG_CARD_SELECTOR` 전체 순회 → 링크 없는 카드 스킵 → `_BLOG_POST_URL_PATTERN` 매칭으로 제목+URL 추출 (A2) → `_BLOG_AUTHOR_URL_PATTERN` 매칭으로 작성자 추출 (A3) → `is_ad = _DEFAULT_IS_AD` (A4) → `ValidationError` 시 스킵 + 경고 로그.
+
+`crawl()`: `async_playwright → chromium.launch → _create_context → new_page` → `_search` → `_click_blog_tab` → `_extract_posts` → `browser.close` → `_sanitize_filename` 적용 후 `write_json` 저장 → `list[dict]` 반환.
+
+**출력:** `output/naver_blog/phase1_{safe_keyword}_{YYYYMMDD}.json`
+
+**의존성:** `src/crawlers/_base.py`(BaseCrawler), `src/models/blog.py`(BlogPost), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, move_delay)
+
+`__main__` 블록: `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
+
+---
+
 ### tests/crawlers/test_phase1_smoke.py
 
 Phase 1 실제 브라우저 smoke test. CI에서는 `--ignore=tests/crawlers`로 제외, 로컬에서만 실행.
@@ -140,6 +194,20 @@ Phase 1 실제 브라우저 smoke test. CI에서는 `--ignore=tests/crawlers`로
 | test_webdriver_patch_on_naver_shopping | navigator.webdriver가 None(JS undefined)인지 확인 |
 | test_naver_shopping_page_loads | shopping.naver.com URL 정상 접근 및 selector 존재 확인 |
 | test_crawl_returns_empty_list_in_phase1 | get_site_name(), keyword 속성 타입 검증 |
+
+---
+
+### tests/crawlers/test_phase3_smoke.py
+
+Phase 3 네이버 블로그 1차 크롤러 smoke test. CI에서는 `--ignore=tests/crawlers`로 제외, 네트워크 필요 테스트는 `@pytest.mark.network`로 표시.
+
+| 테스트 | 검증 내용 |
+|--------|-----------|
+| test_filename_sanitize_unit | `_sanitize_filename()` 금지문자 → 언더스코어 치환 검증 (로컬 실행 가능) |
+| test_blog_crawler_site_name | `get_site_name()` → `"naver_blog"` 반환 검증 |
+| test_blog_search_and_tab | naver.com 검색 + 블로그 탭 이동 성공 확인 (`@pytest.mark.network`) |
+| test_blog_extract_posts | `_extract_posts()` BlogPost 리스트 반환 검증 (`@pytest.mark.network`) |
+| test_blog_crawl_saves_json | `crawl()` JSON 파일 저장 + 반환값 검증 (`@pytest.mark.network`) |
 
 ---
 

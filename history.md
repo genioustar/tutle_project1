@@ -1,5 +1,30 @@
 # 변경 이력
 
+## 2026-05-19 (Phase 3 완료)
+- [Phase 3] 네이버 블로그 1차 크롤러 구현 완료 (NaverBlogPhase1Crawler)
+
+### 신규 파일
+- `src/crawlers/naver_blog_phase1.py` — NaverBlogPhase1Crawler 구현
+  - naver.com 홈 검색 → 블로그 탭 클릭 → `._fe_view_power_content` 카드 추출 → JSON 저장
+  - `_sanitize_filename()` 헬퍼: 파일명 금지문자(`/ \\ : * ? " < > |`) → 언더스코어 치환
+- `tests/crawlers/test_phase3_smoke.py` — Phase 3 smoke 테스트 5종
+
+### 주요 결정
+- [크롤러] naver.com 홈에서 검색 후 블로그 탭 클릭 방식 사용 — URL 직접 접근 대신 사람처럼 동작 일관성 유지 (BLOG1-01, BLOG1-02)
+- [파싱] `._fe_view_power_content` 카드 순회 + URL 패턴(re.compile) 기반 제목/작성자 추출 (BLOG1-03, BLOG1-04)
+  - SUPERSEDED: `li.bx` 카드 셀렉터 — 네이버가 SDS 컴포넌트로 전환해 DOM에 존재하지 않음 (03-01 Wave 0 A1 확인)
+  - SUPERSEDED: `.api_txt_lines` 제목 셀렉터 — SDS 전환으로 무효화, URL 패턴 기반 추출로 교체 (03-01 A2)
+  - SUPERSEDED: `.user_info .name` 작성자 셀렉터 — SDS 전환으로 무효화, `blog.naver.com/{username}$` 패턴으로 교체 (03-01 A3)
+  - SUPERSEDED: `.user_info svg count > 0` 광고 판별 — 블로그 결과 내 광고 배지 DOM 없음, `is_ad=False` 기본값 확정 (03-01 A4)
+  - SUPERSEDED: `a[href*="where=blog"]` 블로그탭 셀렉터 — `a.tab[href*="ssc=tab.blog.all"]` / `role="tab" name="블로그"` 로 교체 (03-01 A7)
+- [저장] `_sanitize_filename()` 적용 후 `output/naver_blog/phase1_{keyword}_{YYYYMMDD}.json` 저장 (BLOG1-05)
+- [패턴] NaverShoppingPhase1Crawler 구조 복제 후 차이점(URL, 블로그탭, 셀렉터) 교체 — `_scroll_to_bottom()` 미포함 (블로그탭 페이지네이션 방식)
+
+### 요구사항 완료
+- BLOG1-01, BLOG1-02, BLOG1-03, BLOG1-04, BLOG1-05
+
+---
+
 ## 2026-05-19
 - [Phase 2] 네이버 쇼핑 1차 크롤러 구현 완료
   - [src/crawlers/naver_shopping_phase1.py] crawl() 전체 구현
@@ -16,7 +41,14 @@
     - CARD_CONTAINER_SELECTOR: #composite-card-list
     - NAME_SELECTOR: [id^="basic_product_card_information_"] strong
     - PRICE_SELECTOR: [class*="productCardPrice"] (inner_text 파싱)
-    - REVIEW_SELECTOR: [class*="productCardReview"] span:nth-child(2)
+    - REVIEW_SELECTOR: [class*="productCardReview"] span (span 전체 순회 후 숫자 있는 첫 span 선택)
+      - SUPERSEDED: span:nth-child(2) — 실제 실행 시 "별점" 레이블 텍스트를 반환해 ValidationError 발생. 동적 탐색으로 교체
+    - CARD_SELECTOR: li[class*="composite_card_container"] (DOM 진단 스크립트로 확정 — LI가 실제 카드 단위)
+      - SUPERSEDED: a[class*="basicProductCard_link"] — URL 전용 링크로 내부에 strong 없음 (innerHTML: "새 창에서 열림" span만)
+      - SUPERSEDED: [id^="basic_product_card_information_"] — 업체명/광고 섹션이며 링크가 외부에 있어 TimeoutError 발생
+      - SUPERSEDED: CARD_CONTAINER_SELECTOR(#composite-card-list) + locator("> *") — outer wrapper DIV 1개만 반환
+    - LINK_SELECTOR: a[class*="basicProductCard_link"] (카드 내 URL 전용 링크 — data-shp-contents-dtl → click_url 추출)
+    - NAME_SELECTOR: strong (카드 LI 내 첫 strong — DOM 진단에서 상품명 위치 확인)
     - LINK_SELECTOR: a[class*="basicProductCard_link"]
     - MALL_NAME_SELECTOR: [class*="mall_name"]
     - AD_INDICATOR_SELECTOR: [class*="productCardMallLink"] button svg
