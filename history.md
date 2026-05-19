@@ -1,5 +1,28 @@
 # 변경 이력
 
+## 2026-05-19
+- [Phase 2] 네이버 쇼핑 1차 크롤러 구현 완료
+  - [src/crawlers/naver_shopping_phase1.py] crawl() 전체 구현
+    - _search(page): goto → 봇 탐지 인증 대기(run_in_executor+input) → 검색창 fill+Enter
+    - _scroll_to_bottom(page): page.mouse.wheel(0, SCROLL_PIXELS) × SCROLL_COUNT회, documentElement.scrollHeight 조기 종료
+    - _extract_items(page): #composite-card-list > * 순회, data-shp-contents-dtl JSON에서 click_url 추출
+    - crawl(): 위 3개 메서드 오케스트레이션 + write_json 저장
+  - [src/config.py] SCROLL_PIXELS: int = 800 추가 (page.mouse.wheel deltaY 값, 매직 넘버 금지)
+  - [src/models/shopping.py] ShoppingItem 4개 필드 추가
+    - original_price: int | None = None, discount_rate: int | None = None
+    - mall_name: str = "", is_ad: bool = False
+  - [셀렉터 상수] Wave 0 DOM 확인 후 확정
+    - SEARCH_INPUT_SELECTOR: div[class*="gnbSearch"] input
+    - CARD_CONTAINER_SELECTOR: #composite-card-list
+    - NAME_SELECTOR: [id^="basic_product_card_information_"] strong
+    - PRICE_SELECTOR: [class*="productCardPrice"] (inner_text 파싱)
+    - REVIEW_SELECTOR: [class*="productCardReview"] span:nth-child(2)
+    - LINK_SELECTOR: a[class*="basicProductCard_link"]
+    - MALL_NAME_SELECTOR: [class*="mall_name"]
+    - AD_INDICATOR_SELECTOR: [class*="productCardMallLink"] button svg
+  - [tests/crawlers/test_phase2_smoke.py] pytest.skip() 제거, 실제 검증 로직 활성화 (9개 필드 검증)
+  - 제거: Phase 1 쉘의 "Phase 2에서 구현" 주석 및 빈 return []
+
 ## 2026-05-18
 - [Phase 1 Plan 04] NaverShoppingPhase1Crawler Phase 2 쉘 + smoke test 구현
   - [src/crawlers/naver_shopping_phase1.py] NaverShoppingPhase1Crawler(BaseCrawler) 신규 구현
