@@ -1,0 +1,196 @@
+"""네이버 블로그 크롤러 — Wave 1 구현체.
+
+사용자가 키워드를 입력하면 naver.com에서 검색 후 블로그 탭으로 이동해
+게시글 목록(광고여부 포함)을 수집해 JSON으로 저장한다.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from playwright.async_api import async_playwright
+from pydantic import ValidationError
+
+from src.crawlers._base import BaseCrawler
+from src.models.blog import BlogPost
+from src.storage.file_writer import write_json
+from src.utils.human import click_delay, move_delay
+
+logger = logging.getLogger(__name__)
+
+# 셀렉터 상수 — 03-01-SUMMARY.md Wave 0 체크포인트에서 확정된 값
+SEARCH_INPUT_SELECTOR: str = "input#query"                   # A5 확인
+BLOG_TAB_SELECTOR: str = 'a.tab[href*="ssc=tab.blog.all"]'  # A7 CSS 폴백
+
+# A1 블로그 게시글 카드 — SDS 컴포넌트 내부 클래스
+BLOG_CARD_SELECTOR: str = "._fe_view_power_content"
+
+# A2 제목 URL 패턴 — blog.naver.com/{username}/{postId}
+_BLOG_POST_URL_PATTERN: re.Pattern[str] = re.compile(
+    r"https://blog\.naver\.com/\w+/\d+"
+)
+
+# A3 작성자 URL 패턴 — blog.naver.com/{username} (포스트 ID 없음)
+_BLOG_AUTHOR_URL_PATTERN: re.Pattern[str] = re.compile(
+    r"https?://blog\.naver\.com/\w+$"
+)
+
+# A4 광고: is_ad = False (현재 DOM에서 인라인 광고 배지 판별 불가)
+_DEFAULT_IS_AD: bool = False
+
+# 제목으로 인정할 최소 텍스트 길이 (너무 짧은 링크 텍스트 제외)
+_MIN_TITLE_LEN: int = 5
+
+
+def _sanitize_filename(text: str) -> str:
+    """파일명에 사용할 수 없는 특수문자를 언더스코어로 교체.
+
+    금지 문자: / \\ : * ? " < > |  (Windows + Unix 공통)
+    """
+    return re.sub(r'[/\\:*?"<>|]', "_", text)
+
+
+class NaverBlogPhase1Crawler(BaseCrawler):
+    """네이버 블로그 1차 크롤러 — 키워드 검색 후 블로그 목록 수집."""
+
+    def __init__(self, keyword: str = "", headless: bool = False) -> None:
+        super().__init__(headless=headless)
+        self.keyword = keyword
+
+    def get_site_name(self) -> str:
+        """사이트 식별자 반환."""
+        return "naver_blog"
+
+    async def _search(self, page) -> None:
+        """naver.com 홈에서 키워드를 검색한다.
+
+        goto() 직후 봇 탐지 인증 창이 뜰 수 있으므로
+        인증 완료 후 Enter를 누를 때까지 대기한다.
+        """
+        await page.goto("https://www.naver.com/", wait_until="domcontentloaded")
+        await asyncio.sleep(click_delay())
+
+        # 봇 탐지 인증 완료 대기 — 사용자가 직접 인증 후 Enter 입력
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(
+            None,
+            input,
+            "브라우저에서 인증을 완료한 후 Enter를 눌러주세요... ",
+        )
+
+        await page.fill(SEARCH_INPUT_SELECTOR, self.keyword)
+        await asyncio.sleep(click_delay())
+        await page.press(SEARCH_INPUT_SELECTOR, "Enter")
+        await asyncio.sleep(move_delay())
+        logger.info("검색 실행 완료 (keyword=%s)", self.keyword)
+
+    async def _click_blog_tab(self, page) -> None:
+        """통합검색 결과에서 블로그 탭을 클릭한다 (BLOG1-02).
+
+        방법 1: role 기반 (Playwright 권장)
+        방법 2: CSS 셀렉터 기반 폴백
+        """
+        blog_tab = page.get_by_role("tab", name="블로그")
+        if await blog_tab.count() > 0:
+            await blog_tab.first.click()
+        else:
+            # 폴백 — CSS 셀렉터로 href 기반 탭 링크 클릭 (A7)
+            await page.locator(BLOG_TAB_SELECTOR).first.click()
+
+        await asyncio.sleep(move_delay())
+        logger.info("블로그 탭 이동 완료")
+
+    async def _extract_posts(self, page) -> list[BlogPost]:
+        """블로그 탭 결과에서 게시글 목록을 추출한다 (BLOG1-03, BLOG1-04).
+
+        A1: BLOG_CARD_SELECTOR로 카드 목록 수집
+        A2: URL 패턴 기반으로 제목 + URL 추출 (blog.naver.com/{username}/{postId})
+        A3: URL 패턴 기반으로 작성자 추출 (blog.naver.com/{username}$)
+        A4: is_ad = False 기본값 (DOM에서 판별 불가)
+        """
+        cards = await page.locator(BLOG_CARD_SELECTOR).all()
+        logger.info("블로그 카드 %d개 발견", len(cards))
+
+        posts: list[BlogPost] = []
+        uid: int = 0
+
+        for card in cards:
+            # 링크 없는 카드(광고 배너 등) 스킵
+            all_links = await card.locator("a").all()
+            if not all_links:
+                continue
+
+            uid += 1
+            title: str = ""
+            url: str = ""
+            author: str = ""
+
+            try:
+                # A2: URL 패턴으로 포스트 링크 찾기
+                for link in all_links:
+                    href: str = await link.get_attribute("href") or ""
+                    text: str = (await link.inner_text()).strip()
+                    if _BLOG_POST_URL_PATTERN.match(href) and len(text) >= _MIN_TITLE_LEN:
+                        title = text
+                        url = href
+                        break
+
+                if not url:
+                    logger.warning("블로그 포스트 URL 없음 (uid=%d) — 스킵", uid)
+                    uid -= 1  # 유효하지 않은 카드이므로 uid 복원
+                    continue
+
+                # A3: 작성자 URL 패턴으로 링크 찾기
+                for link in all_links:
+                    href = await link.get_attribute("href") or ""
+                    text = (await link.inner_text()).strip()
+                    if _BLOG_AUTHOR_URL_PATTERN.match(href) and text:
+                        author = text
+                        break
+
+                # A4: is_ad = False (현재 DOM에서 광고 배지 판별 불가)
+                is_ad: bool = _DEFAULT_IS_AD
+
+                posts.append(
+                    BlogPost(uid=uid, author=author, is_ad=is_ad, title=title, url=url)
+                )
+            except ValidationError as exc:
+                logger.warning("ValidationError (uid=%d): %s", uid, exc)
+                uid -= 1  # 유효하지 않은 카드이므로 uid 복원
+                continue
+
+        return posts
+
+    async def crawl(self) -> list[dict[str, Any]]:
+        """블로그 게시글 크롤링 — 검색, 탭 클릭, 추출, JSON 저장."""
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=self.headless)
+            try:
+                context = await self._create_context(browser)
+                page = await context.new_page()
+                await self._search(page)
+                await self._click_blog_tab(page)
+                posts = await self._extract_posts(page)
+            finally:
+                await browser.close()
+
+        date_str: str = datetime.now().strftime("%Y%m%d")
+        safe_keyword: str = _sanitize_filename(self.keyword)
+        output_path: Path = (
+            Path("output") / "naver_blog" / f"phase1_{safe_keyword}_{date_str}.json"
+        )
+        write_json([post.model_dump() for post in posts], output_path)
+        logger.info("저장 완료: %s (%d건)", output_path, len(posts))
+
+        return [post.model_dump() for post in posts]
+
+
+if __name__ == "__main__":
+    # 직접 실행 시 input() 프롬프트로 키워드 입력
+    _keyword = input("검색 키워드를 입력하세요: ")
+    _crawler = NaverBlogPhase1Crawler(keyword=_keyword)
+    asyncio.run(_crawler.crawl())
