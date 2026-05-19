@@ -31,7 +31,7 @@ BLOG_CARD_SELECTOR: str = "._fe_view_power_content"
 
 # A2 제목 URL 패턴 — blog.naver.com/{username}/{postId}
 _BLOG_POST_URL_PATTERN: re.Pattern[str] = re.compile(
-    r"https://blog\.naver\.com/\w+/\d+"
+    r"https://blog\.naver\.com/\w+/\d+$"
 )
 
 # A3 작성자 URL 패턴 — blog.naver.com/{username} (포스트 ID 없음)
