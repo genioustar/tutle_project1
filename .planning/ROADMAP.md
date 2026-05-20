@@ -86,7 +86,11 @@ Plans:
   2. `iframe#mainFrame`이 존재하는 구형 블로그는 iframe src URL로 `browser_navigate` 후 본문을 추출하고, 없는 신형 블로그는 `.se-main-container`에서 직접 추출한다 — 두 경우 모두 본문 텍스트가 HTML에 포함된다
   3. HTML 깨짐 기준 해당 시 `{uid}.md`로 폴백 저장되며, 본문 텍스트와 이미지 URL 목록이 MD 형식으로 기록된다
   4. 처리가 완료된 항목마다 즉시 `output/naver_blog/phase2/index.json`에 `{uid, source_url, saved_path, format, crawled_at}` 레코드가 append된다
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [~] 05-01-PLAN.md — smoke/단위 테스트 스텁 생성 + Wave 0 iframe DOM 확인 체크포인트 (Task 1~2 완료, Task 3 체크포인트 대기)
+- [ ] 05-02-PLAN.md — NaverBlogPhase2Crawler 전체 구현 + 단위 테스트 6개 활성화
+- [ ] 05-03-PLAN.md — ARCHITECTURE.md + history.md Phase 5 반영 업데이트
 
 ---
 
@@ -98,7 +102,7 @@ Plans:
 | 2. 네이버 쇼핑 1차 | 3/3 | COMPLETE | 2026-05-19 |
 | 3. 네이버 블로그 1차 | 0/3 | Planned | - |
 | 4. 네이버 쇼핑 2차 | 0/? | Not started | - |
-| 5. 네이버 블로그 2차 | 0/? | Not started | - |
+| 5. 네이버 블로그 2차 | 0/3 | In Progress (05-01 체크포인트) | - |
 
 ---
 
@@ -139,4 +143,4 @@ Plans:
 
 ---
 
-*Last updated: 2026-05-19 — Phase 3 플랜 수립 완료 (3/3 플랜 작성, BLOG1-01~05 실행 대기)*
+*Last updated: 2026-05-20 — Phase 5 플랜 수립 완료 (3/3 플랜 작성, BLOG2-01~05 실행 대기)*

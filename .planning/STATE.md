@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: unknown
-last_updated: "2026-05-19T23:36:41.906Z"
+status: executing
+last_updated: "2026-05-21T00:00:00.000Z"
 progress:
   total_phases: 5
-  completed_phases: 3
-  total_plans: 12
-  completed_plans: 9
-  percent: 75
+  completed_phases: 4
+  total_plans: 3
+  completed_plans: 0
+  percent: 0
 ---
 
 # STATE — product-miner
@@ -17,29 +17,28 @@ progress:
 ## Project Reference
 
 **Core Value**: 표준 Playwright Python으로 사람처럼 동작해 anti-bot 차단 없이 네이버 쇼핑·블로그 데이터를 안정적으로 수집한다
-**Current Focus**: Phase 2 — 네이버 쇼핑 1차 (Phase 1 완료)
+**Current Focus**: Phase 5 — 네이버 블로그 2차 (Phase 4 완료)
 
 ---
 
 ## Current Position
 
-Phase: --phase (04) — EXECUTING
-Plan: 1 of --name
+Phase: 05 — EXECUTING
+Plan: 1 of 3 (체크포인트 대기 중)
 | Field | Value |
 |-------|-------|
-| Phase | 1 — 공통 인프라 |
-| Plan | 3개 플랜 전체 완료 |
-| Status | Phase 1 Complete |
-| Blocker | 없음 |
+| Phase | 5 — 네이버 블로그 2차 |
+| Status | Plan 05-01 Task 3 체크포인트 대기 (Wave 0 DOM 확인 필요) |
+| Blocker | Wave 0 체크포인트: 사용자가 iframe#mainFrame DOM 확인 후 결과 제공 필요 |
 
 **Progress Bar (Phases):**
 
 ```
 [1: 공통 인프라   ] [x] COMPLETE
-[2: 쇼핑 1차      ] [ ] Not started
-[3: 블로그 1차    ] [ ] Not started
-[4: 쇼핑 2차      ] [ ] Not started
-[5: 블로그 2차    ] [ ] Not started
+[2: 쇼핑 1차      ] [x] COMPLETE
+[3: 블로그 1차    ] [x] COMPLETE
+[4: 쇼핑 2차      ] [x] COMPLETE
+[5: 블로그 2차    ] [~] IN PROGRESS (05-01 체크포인트 대기)
 ```
 
 ---
@@ -49,10 +48,10 @@ Plan: 1 of --name
 | Metric | Value |
 |--------|-------|
 | Phases total | 5 |
-| Phases complete | 1 |
+| Phases complete | 4 |
 | Requirements total | 28 |
-| Requirements done | 4 (CMN-01, CMN-02, CMN-03, CMN-04, CMN-05, CMN-06 일부) |
-| Session count | 3 |
+| Requirements done | CMN-01~06, SHOP1-01~05, BLOG1-01~05, SHOP2-01~07 |
+| Session count | 4 |
 
 | Phase-Plan | Duration | Tasks | Files |
 |------------|----------|-------|-------|
@@ -61,6 +60,10 @@ Plan: 1 of --name
 | Phase 01 P04 | ~30분 | 3 tasks | 5 files |
 | Phase 02 P01 | ~40분 | 4 tasks | 4 files |
 | Phase 02 P02 | ~3분 | 2 tasks | 3 files |
+| Phase 04 P01 | ~20분 | 3 tasks | 3 files |
+| Phase 04 P02 | ~15분 | 2 tasks | 2 files |
+| Phase 04 P03 | ~10분 | 2 tasks | 2 files |
+| Phase 05 P01 | ~5분 | 2/3 tasks (체크포인트) | 2 files |
 
 ## Accumulated Context
 
@@ -98,18 +101,20 @@ Plan: 1 of --name
 
 ### TODOs
 
-- [x] Phase 1 플랜 수립 완료
 - [x] Phase 1 공통 인프라 구현 완료 (01-02, 01-03, 01-04)
-- [ ] Phase 2 플랜 수립 (`/gsd-plan-phase 2`)
+- [x] Phase 2 네이버 쇼핑 1차 구현 완료 (02-01, 02-02, 02-03)
+- [x] Phase 3 네이버 블로그 1차 구현 완료 (03-01, 03-02, 03-03)
+- [x] Phase 4 네이버 쇼핑 2차 구현 완료 (04-01, 04-02, 04-03)
+- [ ] Phase 5 네이버 블로그 2차 (`/gsd-plan-phase 5`)
 
 ---
 
 ## Session Continuity
 
-**Last session**: 2026-05-20 — Phase 4 Plan 01 Task 1~2 완료, Task 3 체크포인트 대기
-**Stopped at**: 04-01-PLAN.md Task 3 (Wave 0 DOM 셀렉터 확인 체크포인트)
-**Next session start**: 사용자가 DOM 셀렉터 확인 후 결과 제공 시 04-02-PLAN.md 진행
+**Last session**: 2026-05-21 — Phase 5 Plan 01 Task 1~2 완료, Task 3 체크포인트 대기
+**Stopped at**: 05-01-PLAN.md Task 3 (Wave 0 DOM 확인 체크포인트)
+**Next session start**: Wave 0 DOM 확인 결과 제공 후 05-02 진행
 
 ---
 
-*Last updated: 2026-05-18*
+*Last updated: 2026-05-21*
