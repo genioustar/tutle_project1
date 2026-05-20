@@ -1,6 +1,6 @@
 # ARCHITECTURE — product-miner
 
-**최종 업데이트:** 2026-05-19 (Phase 3 네이버 블로그 1차 — Plan 03)
+**최종 업데이트:** 2026-05-21 (Phase 5 네이버 블로그 2차 — Plan 02)
 
 ---
 
@@ -27,7 +27,9 @@ product-miner/
 │   │   ├── __init__.py
 │   │   ├── _base.py                   # BaseCrawler(ABC) — 공통 베이스
 │   │   ├── naver_shopping_phase1.py   # NaverShoppingPhase1Crawler — 네이버 쇼핑 1차 크롤러
-│   │   └── naver_blog_phase1.py       # NaverBlogPhase1Crawler — 네이버 블로그 1차 크롤러 (Phase 3 신규)
+│   │   ├── naver_shopping_phase2.py   # NaverShoppingPhase2Crawler — 네이버 쇼핑 2차 크롤러 (Phase 4 신규)
+│   │   ├── naver_blog_phase1.py       # NaverBlogPhase1Crawler — 네이버 블로그 1차 크롤러 (Phase 3 신규)
+│   │   └── naver_blog_phase2.py       # NaverBlogPhase2Crawler — 네이버 블로그 2차 크롤러 (Phase 5 신규)
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── shopping.py                # ShoppingItem Pydantic v2
@@ -48,7 +50,8 @@ product-miner/
 │   ├── test_file_writer.py
 │   ├── test_base_crawler.py
 │   ├── test_parse_price_text.py       # _parse_price_text 배송비 버그 픽스 검증 5종 (Phase 4 Task 1)
-│   ├── test_phase2_crawler.py         # Phase 4 이어하기 로직 단위 테스트 7종 스텁 (Wave 1 활성화 예정)
+│   ├── test_phase2_crawler.py         # Phase 4 이어하기 로직 단위 테스트 7종 (Wave 1 활성화 완료)
+│   ├── test_phase5_crawler.py         # Phase 5 이어하기 로직 단위 테스트 6종 (Wave 1 활성화 완료)
 │   └── crawlers/
 │       ├── __init__.py
 │       ├── test_phase1_smoke.py       # Phase 1 실제 브라우저 smoke test (로컬 전용)
@@ -135,6 +138,125 @@ class NaverShoppingPhase1Crawler(BaseCrawler):
 **의존성:** `src/config.py`(SCROLL_COUNT, SCROLL_PIXELS), `src/models/shopping.py`(ShoppingItem), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, scroll_delay, move_delay)
 
 `__main__` 블록: `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
+
+---
+
+### src/crawlers/naver_shopping_phase2.py
+
+**NaverShoppingPhase2Crawler(BaseCrawler)** — Phase 1 JSON 순회 → 상세 HTML + 리뷰 수집 + uid 기반 이어하기 (Phase 4 신규).
+
+**셀렉터 상수** (Wave 0 DOM 확인 후 확정 — 04-01-SUMMARY.md):
+
+| 상수 | 값 | 용도 |
+|------|----|------|
+| `DETAIL_EXPAND_SELECTOR` | `button[data-shp-area="detailitm.more"]` | 상세정보 펼쳐보기 버튼 (Optional) |
+| `REVIEW_BTN_SELECTOR` | `button[data-shp-area="sprvrpre.more"]` | 리뷰 전체보기 버튼 (클릭 시 동일 페이지 인라인 로드) |
+| `REVIEW_CARD_SELECTOR` | `li:has([data-shp-area="sprvarevlist_l.review"])` | 전체 리뷰 카드 (전체보기 클릭 후 등장) |
+
+**모듈 레벨 헬퍼 3종 (단위 테스트 대상):**
+
+```python
+def _load_phase1_items(json_path: str | Path) -> list[dict]
+def _load_processed_uids(index_path: Path) -> set[int]
+def _record_processed(uid: int, saved_path: str, index_path: Path) -> None
+```
+
+- `_load_phase1_items`: Phase 1 JSON 파일 로드 → list[dict]
+- `_load_processed_uids`: index.json에서 처리 완료 uid 집합 로드. 파일 없으면 빈 set 반환
+- `_record_processed`: HTML/리뷰 저장 성공 후 호출 → uid를 index.json에 append (이어하기 원자성 보장)
+
+**클래스:**
+
+```python
+class NaverShoppingPhase2Crawler(BaseCrawler):
+    def __init__(self, phase1_json_path: str | Path, headless: bool = False) -> None
+    def get_site_name(self) -> str                                    # → "naver_shopping_phase2"
+    async def _wait_for_human_if_bot_detected(page) -> None           # URL/타이틀로 봇 탐지 감지 → input() 대기
+    async def _navigate_to_product(page, url, uid) -> None            # goto + move_delay + 봇 탐지 체크
+    async def _expand_detail(page, uid) -> None                       # 펼쳐보기 버튼 Optional 클릭 (SHOP2-02)
+    async def _save_detail_html(page, uid) -> str                     # outerHTML 저장, 깨짐 시 MD 폴백 (SHOP2-03, SHOP2-04)
+    async def _collect_reviews(page, uid) -> list[dict]               # 전체보기 클릭 + 스크롤 + 추출 (SHOP2-05, SHOP2-06)
+    async def crawl() -> list[dict[str, Any]]                         # Phase 1 JSON 순회 + 이어하기 (SHOP2-01, SHOP2-07)
+```
+
+`_wait_for_human_if_bot_detected(page)`: URL에 `nid.naver.com`/`login.naver.com` 포함 또는 타이틀에 `보안`/`captcha`/`인증`/`로그인` 포함 시 `run_in_executor(None, input, ...)` 대기.
+
+`_expand_detail(page, uid)`: `locator(DETAIL_EXPAND_SELECTOR).all()` count == 0이면 스킵, 있으면 클릭 + scroll_delay.
+
+`_save_detail_html(page, uid)`: `page.evaluate("document.documentElement.outerHTML")` → `is_content_broken()` 판정 → False면 `{uid}.html` 저장, True면 `innerText` + 이미지 목록으로 `{uid}.md` 폴백 저장.
+
+`_collect_reviews(page, uid)`: `REVIEW_BTN_SELECTOR` 없으면 빈 리스트 반환. 있으면 클릭 → REVIEW_SCROLL_COUNT회 스크롤(scrollHeight 조기 종료 포함) → `REVIEW_CARD_SELECTOR` 전체 수집 → set[str] 중복 제거.
+
+`crawl()`: `_load_phase1_items` → `_load_processed_uids` → 초기 봇 탐지 인증 대기 → items 순회 (processed uid 스킵) → navigate + expand + save_html + collect_reviews + write_json → `_record_processed` 호출.
+
+**출력:**
+- `output/naver_shopping/phase2/details/{uid}.html` — 정상 HTML
+- `output/naver_shopping/phase2/details/{uid}.md` — 깨짐 시 MD 폴백
+- `output/naver_shopping/phase2/reviews/{uid}_reviews.json` — 리뷰 목록
+- `output/naver_shopping/phase2/index.json` — 처리 완료 uid 이어하기 레코드
+
+**의존성:** `src/config.py`(REVIEW_SCROLL_COUNT, SCROLL_PIXELS), `src/storage/file_writer.py`(write_html, write_md, write_json), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(click_delay, scroll_delay, move_delay)
+
+`__main__` 블록: `input("1차 JSON 파일 경로를 입력하세요: ")` → `asyncio.run(crawl())`
+
+---
+
+### src/crawlers/naver_blog_phase2.py
+
+**NaverBlogPhase2Crawler(BaseCrawler)** — Phase 1 JSON 순회 → 본문 HTML/MD 저장 + uid 기반 이어하기 (Phase 5 신규).
+
+**셀렉터 상수** (Wave 0 DOM 확인 후 확정 — 05-01-SUMMARY.md):
+
+| 상수 | 값 | 용도 |
+|------|----|------|
+| `MAIN_FRAME_SELECTOR` | `"iframe#mainFrame"` | 구형 블로그 iframe 존재 여부 판별 |
+
+**경로 상수:**
+
+| 상수 | 값 | 용도 |
+|------|----|------|
+| `NAVER_BLOG_BASE_URL` | `"https://blog.naver.com"` | 상대 URL iframe src 절대화 기준 도메인 |
+| `PHASE2_DIR` | `Path("output/naver_blog/phase2")` | 본문 HTML/MD 저장 루트 |
+| `INDEX_PATH` | `PHASE2_DIR / "index.json"` | 이어하기 레코드 경로 |
+
+**모듈 레벨 헬퍼 3종 (단위 테스트 대상):**
+
+```python
+def _load_phase1_items(json_path: str | Path) -> list[dict]
+def _load_processed_uids(index_path: Path) -> set[int]
+def _record_processed(uid: int, source_url: str, saved_path: str, fmt: str, index_path: Path) -> None
+```
+
+- `_load_phase1_items`: Phase 3 블로그 JSON 파일 로드 → list[dict] (각 dict: uid, author, is_ad, title, url)
+- `_load_processed_uids`: index.json에서 처리 완료 uid 집합 로드. 파일 없으면 빈 set 반환
+- `_record_processed`: HTML/MD 저장 성공 후 호출 → 5개 필드({uid, source_url, saved_path, format, crawled_at})를 index.json에 append
+
+**클래스:**
+
+```python
+class NaverBlogPhase2Crawler(BaseCrawler):
+    def __init__(self, phase1_json_path: str | Path, headless: bool = False) -> None
+    def get_site_name(self) -> str                                     # → "naver_blog_phase2"
+    async def _wait_for_human_if_bot_detected(page) -> None            # URL/타이틀로 봇 탐지 감지 → input() 대기
+    async def _detect_and_navigate_blog(page, uid) -> None             # iframe 유무로 구형/신형 분기 (BLOG2-02)
+    async def _save_blog_html(page, uid) -> tuple[str, str]            # page.content() 저장, 깨짐 시 MD 폴백 (BLOG2-03, BLOG2-04)
+    async def crawl() -> list[dict[str, Any]]                          # Phase 1 JSON 순회 + 이어하기 (BLOG2-01, BLOG2-05)
+```
+
+`_detect_and_navigate_blog(page, uid)`: `locator(MAIN_FRAME_SELECTOR).count()` > 0이면 구형 블로그 — `get_attribute("src")`로 iframe src 추출 → 상대 URL이면 `NAVER_BLOG_BASE_URL` 기준 절대화 → `page.goto(iframe_src_full, wait_until="domcontentloaded")` + `move_delay()`. count == 0이면 신형 SPA 블로그 — 추가 navigate 없음.
+
+`_save_blog_html(page, uid)`: `page.content()` (doctype 포함 전체 HTML) → `is_content_broken()` 판정 → False면 `{uid}.html` 저장, True면 `innerText` + 이미지 목록으로 `{uid}.md` 폴백 저장. `(saved_path, format)` 튜플 반환.
+
+`crawl()`: `_load_phase1_items` → `_load_processed_uids` → 초기 봇 탐지 인증 대기 → items 순회 (processed uid 스킵, url 없으면 스킵) → goto + 봇 탐지 체크 + `_detect_and_navigate_blog` + `_save_blog_html` → `_record_processed` 호출.
+
+**출력:**
+- `output/naver_blog/phase2/{uid}.html` — 정상 HTML
+- `output/naver_blog/phase2/{uid}.md` — 깨짐 시 MD 폴백
+- `output/naver_blog/phase2/index.json` — 5개 필드 이어하기 레코드 ({uid, source_url, saved_path, format, crawled_at})
+
+**의존성:** `src/crawlers/_base.py`(BaseCrawler), `src/storage/file_writer.py`(write_html, write_md), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(click_delay, move_delay)
+
+`__main__` 블록: `input("1차 JSON 파일 경로를 입력하세요: ")` → `asyncio.run(crawl())`
 
 ---
 

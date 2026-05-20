@@ -1,5 +1,61 @@
 # 변경 이력
 
+## Phase 5: 네이버 블로그 2차 (완료: 2026-05-21)
+
+### 신규 파일
+- `src/crawlers/naver_blog_phase2.py` — NaverBlogPhase2Crawler 구현
+  - Phase 1 JSON 순회 → 구형(iframe) / 신형(SPA) 블로그 분기 → HTML/MD 저장 → index.json 이어하기
+  - `_load_phase1_items()`, `_load_processed_uids()`, `_record_processed()` 헬퍼 3종
+  - `_detect_and_navigate_blog()`: iframe#mainFrame 존재 시 상대 URL 절대화(`https://blog.naver.com` + src) 후 navigate
+  - `_save_blog_html()`: `page.content()`로 HTML 추출, `is_content_broken()` 판정, 깨짐 시 MD 폴백
+  - 5개 필드 index.json 스키마: `{uid, source_url, saved_path, format, crawled_at}` (Phase 4 3인자 → 5인자 확장)
+- `tests/test_phase5_crawler.py` — 이어하기 로직 단위 테스트 6종 활성화 (Wave 0 스텁 → 구현 완료)
+
+### 주요 결정
+- [iframe 처리] Wave 0 DOM 확인 결과: iframe src가 상대 URL(`/PostView.naver?...`) 형식 → `"https://blog.naver.com" + iframe_src` 절대화 필수 (05-01-SUMMARY.md 확정값)
+- [타이밍] `domcontentloaded`만으로 iframe 탐지 충분 — move_delay() 추가 불필요 (navigate 후 안정화용 sleep은 유지)
+- [HTML 추출] `page.content()` 사용 — doctype 포함 전체 HTML, Playwright 네이티브 API (Phase 4의 `page.evaluate("outerHTML")` 대비 개선)
+- [스키마 확장] `_record_processed` 인자 3개→5개: `source_url`, `format`, `crawled_at` 추가 — 원본 URL 추적 및 html/md 구분 가능
+- [url 필드] Phase 3 블로그 JSON은 `"url"` 필드 사용 (Phase 4 쇼핑 JSON의 `"page_url"`과 다름)
+
+### 요구사항 완료
+- BLOG2-01, BLOG2-02, BLOG2-03, BLOG2-04, BLOG2-05
+
+---
+
+## Phase 4: 네이버 쇼핑 2차 (완료: 2026-05-20)
+
+### 신규 파일
+- `src/crawlers/naver_shopping_phase2.py` — NaverShoppingPhase2Crawler 구현
+  - Phase 1 JSON 순회 → 상세 페이지 방문 → HTML/MD 저장 → 리뷰 수집 → index.json 이어하기
+  - `_load_phase1_items()`, `_load_processed_uids()`, `_record_processed()` 헬퍼 3종
+  - `_wait_for_human_if_bot_detected()`: URL/타이틀 기반 봇 탐지 감지 → 사람 입력 대기
+- `tests/test_phase2_crawler.py` — 이어하기 로직 단위 테스트 7종 (Wave 1 활성화 완료, 전체 PASSED)
+- `tests/crawlers/test_phase4_smoke.py` — Phase 4 smoke 테스트 스텁 4종
+
+### 수정 파일
+- `src/crawlers/naver_shopping_phase1.py` — `_parse_price_text` price 버그 픽스
+  - 버그: productCardPrice 영역에서 배송비가 마지막 숫자로 파싱되어 price로 저장됨 (27/47개 영향)
+  - 픽스: "배송" 키워드 포함 라인 제거 후 가격 파싱 (방향 B)
+
+### 주요 결정
+- [크롤러] Phase 1 JSON uid를 키로 재사용 — 상세 파일명 `{uid}.html`, 리뷰 파일명 `{uid}_reviews.json`으로 1:1 연결 (SHOP2-01)
+- [상세 HTML] "상세정보 펼쳐보기" 버튼 Optional 처리 — `locator.all()` count 체크 후 클릭, 없으면 스킵 (SHOP2-02)
+- [깨짐 감지] `is_content_broken()` 재사용 → True면 `{uid}.md` 폴백 저장 (SHOP2-04)
+- [이어하기] `output/naver_shopping/phase2/index.json` append 방식 — HTML+리뷰 저장 성공 후에만 기록 (SHOP2-07)
+- [봇 탐지 대기] `_wait_for_human_if_bot_detected()` 신규 추가 — 각 상품 페이지 이동 후 URL/타이틀 기반 CAPTCHA 감지 시 `input()` 대기
+- [리뷰 전체보기] 동일 페이지 인라인 SPA 로드 확인 (URL 변경 없음) — `button[data-shp-area="sprvrpre.more"]` 클릭 후 `li:has([data-shp-area="sprvarevlist_l.review"])` 등장
+
+### Wave 0 셀렉터 확정 (Playwright MCP 직접 분석)
+- `DETAIL_EXPAND_SELECTOR`: `button[data-shp-area="detailitm.more"]`
+- `REVIEW_BTN_SELECTOR`: `button[data-shp-area="sprvrpre.more"]`
+- `REVIEW_CARD_SELECTOR`: `li:has([data-shp-area="sprvarevlist_l.review"])`
+
+### 요구사항 완료
+- SHOP2-01, SHOP2-02, SHOP2-03, SHOP2-04, SHOP2-05, SHOP2-06, SHOP2-07
+
+---
+
 ## 2026-05-20 (Phase 4 — Plan 01 Task 1~2)
 - [Phase 4 Task 1] `_parse_price_text` 배송비 역전 버그 픽스 (naver_shopping_phase1.py)
   - `"79,900원\n2,500원 배송"` → 기존 `(2500, 79900, None)` 오파싱 → 수정 후 `(79900, None, None)` 정상 반환
