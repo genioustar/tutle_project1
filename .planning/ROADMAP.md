@@ -10,9 +10,9 @@
 
 - [x] **Phase 1: 공통 인프라** — config/models/utils/storage 기반 레이어 구축 + Playwright MCP 연결 스모크 테스트
 - [x] **Phase 2: 네이버 쇼핑 1차** — 키워드 입력 → 무한스크롤 → 상품 목록 JSON 저장
-- [ ] **Phase 3: 네이버 블로그 1차** — 키워드 입력 → 블로그 탭 → 목록(광고여부 포함) JSON 저장
-- [ ] **Phase 4: 네이버 쇼핑 2차** — 1차 JSON → 상세 HTML/MD + 리뷰 JSON 저장
-- [ ] **Phase 5: 네이버 블로그 2차** — 1차 JSON → 본문 HTML/MD + index.json 저장
+- [x] **Phase 3: 네이버 블로그 1차** — 키워드 입력 → 블로그 탭 → 목록(광고여부 포함) JSON 저장
+- [x] **Phase 4: 네이버 쇼핑 2차** — 1차 JSON → 상세 HTML/MD + 리뷰 JSON 저장
+- [x] **Phase 5: 네이버 블로그 2차** — 1차 JSON → 본문 HTML/MD + index.json 저장
 
 ---
 
@@ -88,9 +88,9 @@ Plans:
   4. 처리가 완료된 항목마다 즉시 `output/naver_blog/phase2/index.json`에 `{uid, source_url, saved_path, format, crawled_at}` 레코드가 append된다
 **Plans**: 3 plans
 Plans:
-- [~] 05-01-PLAN.md — smoke/단위 테스트 스텁 생성 + Wave 0 iframe DOM 확인 체크포인트 (Task 1~2 완료, Task 3 체크포인트 대기)
-- [ ] 05-02-PLAN.md — NaverBlogPhase2Crawler 전체 구현 + 단위 테스트 6개 활성화
-- [ ] 05-03-PLAN.md — ARCHITECTURE.md + history.md Phase 5 반영 업데이트
+- [x] 05-01-PLAN.md — smoke/단위 테스트 스텁 생성 + Wave 0 iframe DOM 확인 체크포인트
+- [x] 05-02-PLAN.md — NaverBlogPhase2Crawler 전체 구현 + 단위 테스트 6개 활성화
+- [x] 05-03-PLAN.md — ARCHITECTURE.md + history.md Phase 5 반영 업데이트 (이미 05-02에서 완료됨 — 검증만 수행)
 
 ---
 
@@ -100,9 +100,9 @@ Plans:
 |-------|----------------|--------|-----------|
 | 1. 공통 인프라 | 3/3 | COMPLETE | 2026-05-18 |
 | 2. 네이버 쇼핑 1차 | 3/3 | COMPLETE | 2026-05-19 |
-| 3. 네이버 블로그 1차 | 0/3 | Planned | - |
-| 4. 네이버 쇼핑 2차 | 0/? | Not started | - |
-| 5. 네이버 블로그 2차 | 0/3 | In Progress (05-01 체크포인트) | - |
+| 3. 네이버 블로그 1차 | 3/3 | COMPLETE | 2026-05-19 |
+| 4. 네이버 쇼핑 2차 | 3/3 | COMPLETE | 2026-05-20 |
+| 5. 네이버 블로그 2차 | 3/3 | COMPLETE | 2026-05-21 |
 
 ---
 
@@ -121,26 +121,26 @@ Plans:
 | SHOP1-03 | Phase 2 | Complete |
 | SHOP1-04 | Phase 2 | Complete |
 | SHOP1-05 | Phase 2 | Complete |
-| BLOG1-01 | Phase 3 | Pending |
-| BLOG1-02 | Phase 3 | Pending |
-| BLOG1-03 | Phase 3 | Pending |
-| BLOG1-04 | Phase 3 | Pending |
-| BLOG1-05 | Phase 3 | Pending |
-| SHOP2-01 | Phase 4 | Pending |
-| SHOP2-02 | Phase 4 | Pending |
-| SHOP2-03 | Phase 4 | Pending |
-| SHOP2-04 | Phase 4 | Pending |
-| SHOP2-05 | Phase 4 | Pending |
-| SHOP2-06 | Phase 4 | Pending |
-| SHOP2-07 | Phase 4 | Pending |
-| BLOG2-01 | Phase 5 | Pending |
-| BLOG2-02 | Phase 5 | Pending |
-| BLOG2-03 | Phase 5 | Pending |
-| BLOG2-04 | Phase 5 | Pending |
-| BLOG2-05 | Phase 5 | Pending |
+| BLOG1-01 | Phase 3 | Complete |
+| BLOG1-02 | Phase 3 | Complete |
+| BLOG1-03 | Phase 3 | Complete |
+| BLOG1-04 | Phase 3 | Complete |
+| BLOG1-05 | Phase 3 | Complete |
+| SHOP2-01 | Phase 4 | Complete |
+| SHOP2-02 | Phase 4 | Complete |
+| SHOP2-03 | Phase 4 | Complete |
+| SHOP2-04 | Phase 4 | Complete |
+| SHOP2-05 | Phase 4 | Complete |
+| SHOP2-06 | Phase 4 | Complete |
+| SHOP2-07 | Phase 4 | Complete |
+| BLOG2-01 | Phase 5 | Complete |
+| BLOG2-02 | Phase 5 | Complete |
+| BLOG2-03 | Phase 5 | Complete |
+| BLOG2-04 | Phase 5 | Complete |
+| BLOG2-05 | Phase 5 | Complete |
 
-**Total: 28/28 requirements mapped**
+**Total: 28/28 requirements mapped — ALL COMPLETE**
 
 ---
 
-*Last updated: 2026-05-20 — Phase 5 플랜 수립 완료 (3/3 플랜 작성, BLOG2-01~05 실행 대기)*
+*Last updated: 2026-05-21 — Phase 5 완료 (05-03 문서 정합성 검증 완료, 전체 프로젝트 완료)*
