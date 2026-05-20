@@ -16,7 +16,7 @@ from playwright.async_api import async_playwright
 from src.crawlers._base import BaseCrawler
 from src.storage.file_writer import write_html, write_md
 from src.utils.content_validator import is_content_broken
-from src.utils.human import click_delay, move_delay
+from src.utils.human import move_delay
 
 logger = logging.getLogger(__name__)
 
@@ -76,8 +76,15 @@ def _record_processed(
         }
     )
     index_path.parent.mkdir(parents=True, exist_ok=True)
-    with index_path.open("w", encoding="utf-8") as f:
-        json.dump(records, f, ensure_ascii=False, indent=2)
+    # 원자적 쓰기: 임시 파일에 쓴 후 교체 — json.dump 중 예외가 발생해도 기존 데이터 보존
+    tmp_path = index_path.with_suffix(".tmp")
+    try:
+        with tmp_path.open("w", encoding="utf-8") as f:
+            json.dump(records, f, ensure_ascii=False, indent=2)
+        tmp_path.replace(index_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 class NaverBlogPhase2Crawler(BaseCrawler):
@@ -101,7 +108,7 @@ class NaverBlogPhase2Crawler(BaseCrawler):
         current_url = page.url
         if any(kw in current_url for kw in BOT_DETECTION_URL_KEYWORDS):
             logger.warning("봇 탐지 리다이렉트 감지 (url=%s)", current_url)
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             await loop.run_in_executor(
                 None,
                 input,
@@ -112,7 +119,7 @@ class NaverBlogPhase2Crawler(BaseCrawler):
         title = await page.title()
         if any(kw in title.lower() for kw in BOT_DETECTION_TITLE_KEYWORDS):
             logger.warning("봇 탐지 페이지 감지 (title=%s)", title)
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             await loop.run_in_executor(
                 None,
                 input,
@@ -142,7 +149,7 @@ class NaverBlogPhase2Crawler(BaseCrawler):
             await asyncio.sleep(move_delay())
             logger.info("구형 블로그 iframe navigate 완료 (uid=%d)", uid)
         else:
-            # 신형 블로그 — .se-main-container 직접 추출 (추가 navigate 불필요)
+            # 신형 블로그 — iframe 없음, 현재 페이지에서 page.content() 직접 추출
             logger.info("신형 블로그 SPA 구조 감지 (uid=%d)", uid)
 
     async def _save_blog_html(self, page, uid: int) -> tuple[str, str]:
@@ -185,7 +192,7 @@ class NaverBlogPhase2Crawler(BaseCrawler):
                 page = await context.new_page()
 
                 # 초기 봇 탐지 인증 대기
-                loop = asyncio.get_event_loop()
+                loop = asyncio.get_running_loop()
                 await loop.run_in_executor(
                     None,
                     input,
@@ -214,6 +221,7 @@ class NaverBlogPhase2Crawler(BaseCrawler):
 
                         # HTML/MD 저장 성공 후에만 기록 (저장 실패 시 이어하기 유지)
                         _record_processed(uid, blog_url, saved_path, fmt, INDEX_PATH)
+                        processed_uids.add(uid)  # 동일 세션 내 중복 처리 방지
                         results.append({"uid": uid, "saved_path": saved_path})
 
                     except Exception as exc:
