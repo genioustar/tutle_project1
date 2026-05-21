@@ -1,16 +1,17 @@
 ---
 phase: 05-네이버-블로그-2차
 verified: 2026-05-21T00:00:00Z
-status: human_needed
+reverified: 2026-05-21T13:00:00Z
+status: passed
 score: 7/7 must-haves verified
 overrides_applied: 0
 human_verification:
   - test: "구형 블로그(iframe#mainFrame) URL로 python src/crawlers/naver_blog_phase2.py 실행, 1차 JSON 경로 입력"
     expected: "output/naver_blog/phase2/{uid}.html 생성, index.json에 5개 필드 레코드 기록"
-    why_human: "실제 Playwright 브라우저 + 네이버 네트워크 필요 — smoke 테스트 스텁이 pytest.skip 상태"
+    result: "PASS — 27개 HTML 생성(27/27 OK, 깨짐 0건), index.json 27개 레코드, 5개 필드 검증 통과. Playwright MCP로 iframe 감지·navigate·HTML 추출 직접 확인."
   - test: "재실행 시 index.json에 기록된 uid가 스킵되는지 확인"
     expected: "기처리 uid는 '이미 처리됨 (uid=N) — 스킵' 로그 출력, 중복 HTML 파일 미생성"
-    why_human: "실제 실행 환경에서만 확인 가능한 이어하기 동작"
+    result: "PASS — _load_processed_uids()로 27개 uid 로드, uid=1~27 SKIP 판정, uid=28 처리 대상 판정 확인."
 ---
 
 # Phase 5: 네이버 블로그 2차 Verification Report

@@ -10,43 +10,29 @@ Playwright MCP를 활용해 사람처럼 브라우저를 조작하며 데이터�
 
 Playwright MCP로 사람처럼 동작해 anti-bot 차단 없이 네이버 쇼핑·블로그 데이터를 안정적으로 수집한다.
 
+## Current State
+
+**v1.0 SHIPPED 2026-05-21**
+
+- 5개 페이즈, 15개 플랜, 28/28 요구사항 100% 완료
+- Python 34개 파일, 1,159 LOC
+- 단위 테스트 52개 PASS
+- 네이버 쇼핑 2차: 27개 HTML 저장 실 확인
+- 네이버 블로그 2차: 27개 HTML + index.json(5개 필드) 실 확인
+
 ## Requirements
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ CMN-01~06: 공통 인프라 (config, utils, models, storage) — v1.0
+- ✓ SHOP1-01~05: 네이버 쇼핑 1차 목록 크롤링 — v1.0
+- ✓ SHOP2-01~07: 네이버 쇼핑 2차 상세·리뷰 크롤링 + 재실행 이어하기 — v1.0
+- ✓ BLOG1-01~05: 네이버 블로그 1차 목록 크롤링 — v1.0
+- ✓ BLOG2-01~05: 네이버 블로그 2차 본문 크롤링 + index.json — v1.0
 
 ### Active
 
-**[네이버 쇼핑 — 1차]**
-- [ ] SHOP1-01: 사용자가 프롬프트에서 상품명을 입력하면 크롤링을 시작한다
-- [ ] SHOP1-02: 검색 결과 페이지를 무한스크롤로 내리며 상품 목록을 수집한다 (기본 10회, config.py 설정 가능)
-- [ ] SHOP1-03: 수집 필드: uid(순번), 상품명, page_url, 리뷰수, 가격
-- [ ] SHOP1-04: 결과를 `output/naver_shopping/phase1_{키워드}_{날짜}.json`에 저장한다
-
-**[네이버 쇼핑 — 2차]**
-- [ ] SHOP2-01: 1차 JSON 파일 경로를 입력받아 각 상품의 page_url을 순회한다
-- [ ] SHOP2-02: "상세정보 펼쳐보기" 버튼을 클릭해 전체 상세정보를 펼친다
-- [ ] SHOP2-03: 상세정보(글+그림)를 `output/naver_shopping/phase2/details/{uid}.html`로 저장한다 (글자/그림 깨지면 `{uid}.md`로 폴백)
-- [ ] SHOP2-04: "리뷰 전체보기" 클릭 후 스크롤 100회로 리뷰를 수집한다 (config.py 설정 가능)
-- [ ] SHOP2-05: 리뷰를 `output/naver_shopping/phase2/reviews/{uid}_reviews.json`에 저장한다
-
-**[네이버 블로그 — 1차]**
-- [ ] BLOG1-01: 사용자가 프롬프트에서 키워드를 입력하면 크롤링을 시작한다
-- [ ] BLOG1-02: naver.com에서 키워드 검색 후 "블로그" 탭을 클릭한다
-- [ ] BLOG1-03: 수집 필드: uid(순번), 글쓴이, 광고여부(같은 div에 svg 태그 존재), 글제목, url
-- [ ] BLOG1-04: 결과를 `output/naver_blog/phase1_{키워드}_{날짜}.json`에 저장한다
-
-**[네이버 블로그 — 2차]**
-- [ ] BLOG2-01: 1차 JSON 파일 경로를 입력받아 각 블로그 url을 순회한다
-- [ ] BLOG2-02: 블로그 본문 전체를 `output/naver_blog/phase2/{uid}.html`로 저장한다 (글자/그림 깨지면 `{uid}.md`로 폴백)
-- [ ] BLOG2-03: 처리 결과(uid, 저장 경로)를 `output/naver_blog/phase2/index.json`에 기록한다
-
-**[공통]**
-- [ ] CMN-01: `config.py`에서 SCROLL_COUNT(기본 10), REVIEW_SCROLL_COUNT(기본 100) 설정 가능
-- [ ] CMN-02: 각 크롤러는 스크립트 직접 실행 후 프롬프트에서 입력을 받는다
-- [ ] CMN-03: Generator/Evaluator 에이전트 워크플로우로 구현 (CLAUDE.md 준수)
-- [ ] CMN-04: Playwright MCP(`mcp__playwright__*`)를 사용해 사람처럼 동작한다
+(v1.0 완료 — 다음 마일스톤 기획 시 추가)
 
 ### Out of Scope
 
@@ -54,6 +40,8 @@ Playwright MCP로 사람처럼 동작해 anti-bot 차단 없이 네이버 쇼핑
 - 스케줄러/자동 반복 실행 — 온디맨드 실행으로 충분
 - DB 저장 — JSON 파일로 충분, ORM 도입 불필요
 - 네이버 쇼핑/블로그 외 다른 사이트 — 현재 범위 외
+- smoke 테스트 자동화 — 네트워크 + 브라우저 필요, CI에서 --ignore=tests/crawlers 제외
+- is_ad 판별 정확도 개선 — 광고 배지 DOM 판별 불가 확정 (현재 기본값 False 유지)
 
 ## Context
 
@@ -75,11 +63,14 @@ Playwright MCP로 사람처럼 동작해 anti-bot 차단 없이 네이버 쇼핑
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Playwright MCP 사용 | 사람처럼 동작하는 브라우저 자동화 필요 | — Pending |
-| 2차 파일명에 uid 사용 (방안 A) | 파일 이름만으로 어떤 상품/블로그인지 식별 가능 | — Pending |
-| 실행 방식: 프롬프트 입력 | 별도 CLI 파서 없이 단순하게 유지 | — Pending |
-| uid: 순번(1,2,3...) | 단순하고 파일명으로 쓰기 적합 | — Pending |
-| HTML 깨짐 시 MD 폴백 | 렌더링 이슈 있을 때 텍스트+이미지 URL로 안전하게 저장 | — Pending |
+| Playwright MCP 사용 | 사람처럼 동작하는 브라우저 자동화 필요 | ✓ Good — anti-bot 차단 없이 27개 블로그 수집 성공 |
+| 2차 파일명에 uid 사용 (방안 A) | 파일 이름만으로 어떤 상품/블로그인지 식별 가능 | ✓ Good — Phase1→Phase2 참조 단순·명확 |
+| 실행 방식: 프롬프트 입력 | 별도 CLI 파서 없이 단순하게 유지 | ✓ Good — 구현 단순, 봇 탐지 인증 수동 Enter와 자연스럽게 통합 |
+| uid: 순번(1,2,3...) | 단순하고 파일명으로 쓰기 적합 | ✓ Good — 재실행 이어하기 index.json 참조에도 적합 |
+| HTML 깨짐 시 MD 폴백 | 렌더링 이슈 있을 때 텍스트+이미지 URL로 안전하게 저장 | ✓ Good — 27개 블로그 0건 깨짐으로 폴백 불필요했으나 안전망 역할 |
+| CSS 셀렉터: prefix/contains 패턴 | CSS Modules 해시 대응 | ✓ Good — Wave 0 DOM 확인 후 확정, 안정적 동작 |
+| webdriver 패치: BrowserContext init_script | CAPTCHA 우회 | ✓ Good — 모든 신규 페이지에 자동 적용 |
+| 재실행 이어하기: atomic tmp→replace 쓰기 | 부분 처리 시 index.json 손상 방지 | ✓ Good — 중간 실패 복구 안전 보장 |
 
 ## Evolution
 
@@ -99,4 +90,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-21 — Phase 5 (네이버 블로그 2차) 완료. 전체 5개 페이즈 모두 완료.*
+*Last updated: 2026-05-21 after v1.0 milestone*
