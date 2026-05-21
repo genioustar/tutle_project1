@@ -12,7 +12,7 @@ def click_delay() -> float:
 
 
 def scroll_delay() -> float:
-    """스크롤 후 대기 시간 반환 (800~2000ms)."""
+    """스크롤 후 대기 시간 반환 (2000~5000ms)."""
     return random.uniform(SCROLL_DELAY_MIN, SCROLL_DELAY_MAX)
 
 

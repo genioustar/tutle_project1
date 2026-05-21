@@ -5,18 +5,18 @@ from src.config import (
     MIN_DELAY_SEC,
     NAVER_LOCALE,
     NAVER_TIMEZONE,
-    REVIEW_SCROLL_COUNT,
-    SCROLL_COUNT,
+    SHOPPING_REVIEW_SCROLL_COUNT,
+    SHOPPING_LIST_SCROLL_COUNT,
     USER_AGENT,
 )
 
 
 def test_scroll_count():
-    assert SCROLL_COUNT == 10
+    assert SHOPPING_LIST_SCROLL_COUNT == 2
 
 
 def test_review_scroll_count():
-    assert REVIEW_SCROLL_COUNT == 100
+    assert SHOPPING_REVIEW_SCROLL_COUNT == 100
 
 
 def test_min_delay_sec():

@@ -1,6 +1,6 @@
-"""네이버 블로그 2차 크롤러 — Phase 1 JSON 순회 + 본문 HTML/MD 저장 + 이어하기.
+"""네이버 블로그 상세 크롤러 — 목록 JSON 순회 + 본문 HTML/MD 저장 + 이어하기.
 
-실행 방법: python src/crawlers/naver_blog_phase2.py
+실행 방법: python src/crawlers/naver_blog_detail.py
 """
 from __future__ import annotations
 
@@ -13,30 +13,31 @@ from typing import Any
 
 from playwright.async_api import async_playwright
 
+from src.config import BLOG_DETAIL_SCROLL_COUNT, SCROLL_PIXELS
 from src.crawlers._base import BaseCrawler
 from src.storage.file_writer import write_html, write_md
 from src.utils.content_validator import is_content_broken
-from src.utils.human import move_delay
+from src.utils.human import move_delay, scroll_delay
 
 logger = logging.getLogger(__name__)
 
 # ── 셀렉터 상수 — 05-01-SUMMARY.md Wave 0 체크포인트에서 확정된 값 ──
 MAIN_FRAME_SELECTOR: str = "iframe#mainFrame"
 
-# ── 봇 탐지 감지 키워드 (Phase 4 동일) ──
+# ── 봇 탐지 감지 키워드 (쇼핑 상세 크롤러와 동일) ──
 BOT_DETECTION_URL_KEYWORDS: tuple[str, ...] = ("nid.naver.com", "login.naver.com")
 BOT_DETECTION_TITLE_KEYWORDS: tuple[str, ...] = ("보안", "captcha", "인증", "로그인")
 
 # ── 출력 경로 상수 ──
-PHASE2_DIR: Path = Path("output") / "naver_blog" / "phase2"
-INDEX_PATH: Path = PHASE2_DIR / "index.json"
+DETAIL_DIR: Path = Path("output") / "naver_blog" / "detail"
+INDEX_PATH: Path = DETAIL_DIR / "index.json"
 
 # ── 블로그 기본 도메인 — 상대 URL 절대화에 사용 ──
 NAVER_BLOG_BASE_URL: str = "https://blog.naver.com"
 
 
-def _load_phase1_items(json_path: str | Path) -> list[dict]:
-    """Phase 3 블로그 1차 JSON 로드 → list[dict]. 각 dict: uid, author, is_ad, title, url."""
+def _load_list_items(json_path: str | Path) -> list[dict]:
+    """블로그 목록 JSON 로드 → list[dict]. 각 dict: uid, author, is_ad, title, url."""
     with Path(json_path).open(encoding="utf-8") as f:
         return json.load(f)
 
@@ -60,7 +61,7 @@ def _record_processed(
     """처리 완료 uid를 index.json에 즉시 append.
 
     주의: HTML/MD 저장 성공 후에만 호출할 것.
-    # 스키마: {uid, source_url, saved_path, format, crawled_at} — Phase 4와 다름(3인자→5인자)
+    # 스키마: {uid, source_url, saved_path, format, crawled_at} — 쇼핑 상세와 다름(3인자→5인자)
     """
     records: list[dict] = []
     if index_path.exists():
@@ -87,16 +88,16 @@ def _record_processed(
         raise
 
 
-class NaverBlogPhase2Crawler(BaseCrawler):
-    """네이버 블로그 2차 크롤러 — 본문 HTML + 이어하기 기록."""
+class NaverBlogDetailCrawler(BaseCrawler):
+    """네이버 블로그 상세 크롤러 — 본문 HTML + 이어하기 기록."""
 
-    def __init__(self, phase1_json_path: str | Path, headless: bool = False) -> None:
+    def __init__(self, list_json_path: str | Path, headless: bool = False) -> None:
         super().__init__(headless=headless)
-        self.phase1_json_path = Path(phase1_json_path)
+        self.list_json_path = Path(list_json_path)
 
     def get_site_name(self) -> str:
         """사이트 식별자 반환."""
-        return "naver_blog_phase2"
+        return "naver_blog_detail"
 
     async def _wait_for_human_if_bot_detected(self, page) -> None:
         """봇 탐지 / 로그인 요구 페이지 감지 시 사람이 해결할 때까지 대기.
@@ -152,6 +153,28 @@ class NaverBlogPhase2Crawler(BaseCrawler):
             # 신형 블로그 — iframe 없음, 현재 페이지에서 page.content() 직접 추출
             logger.info("신형 블로그 SPA 구조 감지 (uid=%d)", uid)
 
+    async def _scroll_for_lazy_load(self, page, uid: int) -> None:
+        """BLOG_DETAIL_SCROLL_COUNT회 스크롤하여 lazy-load 콘텐츠를 트리거한다."""
+        for i in range(BLOG_DETAIL_SCROLL_COUNT):
+            prev_height: int = await page.evaluate(
+                "document.documentElement.scrollHeight"
+            )
+            await page.mouse.wheel(0, SCROLL_PIXELS)
+            await asyncio.sleep(scroll_delay())
+            curr_height: int = await page.evaluate(
+                "document.documentElement.scrollHeight"
+            )
+            if curr_height == prev_height:
+                logger.info(
+                    "scrollHeight 변화 없음 (%d/%d회) — 조기 종료 (uid=%d)",
+                    i + 1,
+                    BLOG_DETAIL_SCROLL_COUNT,
+                    uid,
+                )
+                break
+        else:
+            logger.info("스크롤 %d회 완료", BLOG_DETAIL_SCROLL_COUNT)
+
     async def _save_blog_html(self, page, uid: int) -> tuple[str, str]:
         """HTML 추출 + 저장. 깨짐 감지 시 MD 폴백. (saved_path, format) 반환."""
         html: str = await page.content()  # page.content() = doctype 포함 전체 HTML
@@ -163,22 +186,22 @@ class NaverBlogPhase2Crawler(BaseCrawler):
             md_content = f"# 블로그 본문 (uid={uid})\n\n"
             md_content += text_content + "\n\n## 이미지\n"
             md_content += "\n".join(f"- {url}" for url in img_urls)
-            save_path = PHASE2_DIR / f"{uid}.md"
+            save_path = DETAIL_DIR / f"{uid}.md"
             write_md(md_content, save_path)
             logger.warning("HTML 깨짐 감지 — MD 폴백 저장 (uid=%d)", uid)
             return str(save_path), "md"
         else:
-            save_path = PHASE2_DIR / f"{uid}.html"
+            save_path = DETAIL_DIR / f"{uid}.html"
             write_html(html, save_path)
             logger.info("블로그 HTML 저장 완료 (uid=%d)", uid)
             return str(save_path), "html"
 
     async def crawl(self) -> list[dict[str, Any]]:
-        """Phase 1 JSON 순회 → 본문 HTML 저장 + 이어하기 기록."""
-        items = _load_phase1_items(self.phase1_json_path)
+        """목록 JSON 순회 → 본문 HTML 저장 + 이어하기 기록."""
+        items = _load_list_items(self.list_json_path)
         processed_uids = _load_processed_uids(INDEX_PATH)
         logger.info(
-            "Phase 1 항목 %d개 로드, 이미 처리된 uid %d개",
+            "목록 항목 %d개 로드, 이미 처리된 uid %d개",
             len(items),
             len(processed_uids),
         )
@@ -201,7 +224,7 @@ class NaverBlogPhase2Crawler(BaseCrawler):
 
                 for item in items:
                     uid: int = item["uid"]
-                    blog_url: str = item.get("url", "")  # Phase 3 JSON은 "url" 필드 (Phase 4의 "page_url"과 다름)
+                    blog_url: str = item.get("url", "")  # 블로그 목록 JSON은 "url" 필드 (쇼핑 상세의 "page_url"과 다름)
 
                     # 이어하기: 이미 처리된 uid 스킵
                     if uid in processed_uids:
@@ -217,6 +240,7 @@ class NaverBlogPhase2Crawler(BaseCrawler):
                         await asyncio.sleep(move_delay())
                         await self._wait_for_human_if_bot_detected(page)
                         await self._detect_and_navigate_blog(page, uid)
+                        await self._scroll_for_lazy_load(page, uid)
                         saved_path, fmt = await self._save_blog_html(page, uid)
 
                         # HTML/MD 저장 성공 후에만 기록 (저장 실패 시 이어하기 유지)
@@ -236,11 +260,11 @@ class NaverBlogPhase2Crawler(BaseCrawler):
             finally:
                 await browser.close()
 
-        logger.info("Phase 2 블로그 크롤링 완료 — %d건 처리", len(results))
+        logger.info("블로그 상세 크롤링 완료 — %d건 처리", len(results))
         return results
 
 
 if __name__ == "__main__":
-    _path = input("1차 JSON 파일 경로를 입력하세요: ")
-    _crawler = NaverBlogPhase2Crawler(phase1_json_path=_path)
+    _path = input("목록 JSON 파일 경로를 입력하세요: ")
+    _crawler = NaverBlogDetailCrawler(list_json_path=_path)
     asyncio.run(_crawler.crawl())

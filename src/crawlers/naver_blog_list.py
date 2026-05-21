@@ -15,10 +15,11 @@ from typing import Any
 from playwright.async_api import async_playwright
 from pydantic import ValidationError
 
+from src.config import BLOG_LIST_SCROLL_COUNT, SCROLL_PIXELS
 from src.crawlers._base import BaseCrawler
 from src.models.blog import BlogPost
 from src.storage.file_writer import write_json
-from src.utils.human import click_delay, move_delay
+from src.utils.human import click_delay, move_delay, scroll_delay
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +55,8 @@ def _sanitize_filename(text: str) -> str:
     return re.sub(r'[/\\:*?"<>|]', "_", text)
 
 
-class NaverBlogPhase1Crawler(BaseCrawler):
-    """네이버 블로그 1차 크롤러 — 키워드 검색 후 블로그 목록 수집."""
+class NaverBlogListCrawler(BaseCrawler):
+    """네이버 블로그 목록 크롤러 — 키워드 검색 후 블로그 목록 수집."""
 
     def __init__(self, keyword: str = "", headless: bool = False) -> None:
         super().__init__(headless=headless)
@@ -103,6 +104,30 @@ class NaverBlogPhase1Crawler(BaseCrawler):
 
         await asyncio.sleep(move_delay())
         logger.info("블로그 탭 이동 완료")
+
+    async def _scroll_to_bottom(self, page) -> None:
+        """BLOG_LIST_SCROLL_COUNT회 스크롤하며 무한스크롤을 트리거한다.
+
+        scrollHeight 비교로 더 이상 콘텐츠가 없으면 조기 종료한다.
+        """
+        for i in range(BLOG_LIST_SCROLL_COUNT):
+            prev_height: int = await page.evaluate(
+                "document.documentElement.scrollHeight"
+            )
+            await page.mouse.wheel(0, SCROLL_PIXELS)
+            await asyncio.sleep(scroll_delay())
+            curr_height: int = await page.evaluate(
+                "document.documentElement.scrollHeight"
+            )
+            if curr_height == prev_height:
+                logger.info(
+                    "scrollHeight 변화 없음 (%d/%d회) — 무한스크롤 조기 종료",
+                    i + 1,
+                    BLOG_LIST_SCROLL_COUNT,
+                )
+                break
+        else:
+            logger.info("스크롤 %d회 완료", BLOG_LIST_SCROLL_COUNT)
 
     async def _extract_posts(self, page) -> list[BlogPost]:
         """블로그 탭 결과에서 게시글 목록을 추출한다 (BLOG1-03, BLOG1-04).
@@ -174,6 +199,7 @@ class NaverBlogPhase1Crawler(BaseCrawler):
                 page = await context.new_page()
                 await self._search(page)
                 await self._click_blog_tab(page)
+                await self._scroll_to_bottom(page)
                 posts = await self._extract_posts(page)
             finally:
                 await browser.close()
@@ -181,7 +207,7 @@ class NaverBlogPhase1Crawler(BaseCrawler):
         date_str: str = datetime.now().strftime("%Y%m%d")
         safe_keyword: str = _sanitize_filename(self.keyword)
         output_path: Path = (
-            Path("output") / "naver_blog" / f"phase1_{safe_keyword}_{date_str}.json"
+            Path("output") / "naver_blog" / f"list_{safe_keyword}_{date_str}.json"
         )
         write_json([post.model_dump() for post in posts], output_path)
         logger.info("저장 완료: %s (%d건)", output_path, len(posts))
@@ -192,5 +218,5 @@ class NaverBlogPhase1Crawler(BaseCrawler):
 if __name__ == "__main__":
     # 직접 실행 시 input() 프롬프트로 키워드 입력
     _keyword = input("검색 키워드를 입력하세요: ")
-    _crawler = NaverBlogPhase1Crawler(keyword=_keyword)
+    _crawler = NaverBlogListCrawler(keyword=_keyword)
     asyncio.run(_crawler.crawl())

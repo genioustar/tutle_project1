@@ -1,14 +1,14 @@
-"""Phase 1 smoke test — 실제 브라우저 + 네트워크 필요.
+"""쇼핑 목록 크롤러 봇 우회 smoke test — 실제 브라우저 + 네트워크 필요.
 
 CI 실행 시 제외: python -m pytest tests/ --ignore=tests/crawlers
-로컬 실행: python -m pytest tests/crawlers/test_phase1_smoke.py -v -s
+로컬 실행: python -m pytest tests/crawlers/test_naver_shopping_bypass_smoke.py -v -s
 """
 from __future__ import annotations
 
 import pytest
 from playwright.async_api import async_playwright
 
-from src.crawlers.naver_shopping_phase1 import NaverShoppingPhase1Crawler
+from src.crawlers.naver_shopping_list import NaverShoppingListCrawler
 
 
 @pytest.mark.network
@@ -21,7 +21,7 @@ async def test_webdriver_patch_on_naver_shopping():
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=False)
         try:
-            crawler = NaverShoppingPhase1Crawler(keyword="테스트")
+            crawler = NaverShoppingListCrawler(keyword="테스트")
             context = await crawler._create_context(browser)
             page = await context.new_page()
 
@@ -38,15 +38,11 @@ async def test_webdriver_patch_on_naver_shopping():
 
 @pytest.mark.network
 async def test_naver_shopping_page_loads():
-    """shopping.naver.com이 CAPTCHA/차단 없이 로드되는지 확인.
-
-    ROADMAP Phase 1 성공 기준 1번:
-    shopping.naver.com에 접근하면 CAPTCHA/차단 없이 검색 결과 렌더링.
-    """
+    """shopping.naver.com이 CAPTCHA/차단 없이 로드되는지 확인."""
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=False)
         try:
-            crawler = NaverShoppingPhase1Crawler(keyword="에어팟")
+            crawler = NaverShoppingListCrawler(keyword="에어팟")
             context = await crawler._create_context(browser)
             page = await context.new_page()
 
@@ -60,34 +56,19 @@ async def test_naver_shopping_page_loads():
             assert response is not None, "페이지 응답 없음"
 
             # SPA 특성상 domcontentloaded 이후 JS 렌더링 완료 대기
-            # body 태그가 나타날 때까지 기다린 후 URL로 정상 접근 확인
             await page.wait_for_selector("body", timeout=100000)
 
             page_url = page.url
-            # URL이 shopping.naver.com을 포함하면 CAPTCHA/차단 없이 정상 접근한 것으로 판단
             assert "shopping.naver.com" in page_url, (
                 f"예상치 못한 URL: '{page_url}' — CAPTCHA 또는 차단 페이지로 리디렉션되었을 수 있음"
             )
-
-            # Phase 1에서는 URL 검증만 수행. selector 존재 여부는 Phase 2에서 검증.
-            # (Phase 2 구현 후 아래 주석을 해제하고 > 0으로 변경할 것)
-            # selector_count = await page.locator(
-            #     '[class^="basicList_item"], .product_list, #searchProductListContainer, '
-            #     '[class*="product_item"], [class*="listItem"], [class*="ProductCard"]'
-            # ).count()
-            # assert selector_count > 0, "상품 카드 selector를 찾을 수 없음"
         finally:
             await browser.close()
 
 
 @pytest.mark.network
-async def test_crawl_returns_empty_list_in_phase1():
-    """Phase 1 crawl()은 빈 리스트를 반환한다 (Phase 2에서 로직 구현 예정)."""
-    crawler = NaverShoppingPhase1Crawler(keyword="테스트", headless=False)
-    async with async_playwright() as p:
-        # crawl()은 내부에서 async_playwright를 직접 사용하므로 외부 p 불필요
-        pass
-
-    # crawl() 직접 호출은 실제 브라우저를 열므로 단순 타입 검증만
+async def test_list_crawler_has_correct_attributes():
+    """목록 크롤러의 사이트 식별자와 키워드 속성을 확인한다."""
+    crawler = NaverShoppingListCrawler(keyword="테스트", headless=False)
     assert crawler.get_site_name() == "naver_shopping"
     assert crawler.keyword == "테스트"

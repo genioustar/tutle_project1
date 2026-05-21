@@ -1,9 +1,11 @@
 # 크롤러 공통 상수 — 매직 넘버 금지 원칙에 따라 모든 상수를 여기서 관리
 
-SCROLL_COUNT: int = 10
+SHOPPING_LIST_SCROLL_COUNT: int = 2      # naver_shopping_list._collect_items()
 # 스크롤당 이동 픽셀 — page.mouse.wheel(0, SCROLL_PIXELS) 에서 사용 (매직 넘버 금지, CLAUDE.md)
 SCROLL_PIXELS: int = 800
-REVIEW_SCROLL_COUNT: int = 100
+SHOPPING_REVIEW_SCROLL_COUNT: int = 100  # naver_shopping_detail._collect_reviews()
+BLOG_LIST_SCROLL_COUNT: int = 10         # naver_blog_list._scroll_to_bottom()
+BLOG_DETAIL_SCROLL_COUNT: int = 5        # naver_blog_detail._scroll_for_lazy_load()
 
 # 딜레이 범위 (초 단위) — human.py 딜레이 함수가 이 범위를 고정값으로 사용
 MIN_DELAY_SEC: float = 0.3  # 클릭 딜레이 하한 (300ms)
@@ -20,7 +22,7 @@ NAVER_TIMEZONE: str = "Asia/Seoul"
 # 클릭 딜레이 상한 — MIN_DELAY_SEC(0.3s)~CLICK_DELAY_MAX(0.8s) 범위
 CLICK_DELAY_MAX: float = 0.8
 # 스크롤 딜레이 하/상한
-SCROLL_DELAY_MIN: float = 0.8
-SCROLL_DELAY_MAX: float = 2.0
+SCROLL_DELAY_MIN: float = 2.0
+SCROLL_DELAY_MAX: float = 5.0
 # 항목 이동 딜레이 하한 — 상한은 MAX_DELAY_SEC(5.0s) 사용
 MOVE_DELAY_MIN: float = 2.0

@@ -1,7 +1,7 @@
-"""Phase 2 smoke test — 실제 브라우저 + 네트워크 필요.
+"""쇼핑 목록 crawl() smoke test — 실제 브라우저 + 네트워크 필요.
 
 CI 실행 시 제외: python -m pytest tests/ --ignore=tests/crawlers
-로컬 실행: python -m pytest tests/crawlers/test_phase2_smoke.py -v -s
+로컬 실행: python -m pytest tests/crawlers/test_naver_shopping_list_smoke.py -v -s
 """
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 from playwright.async_api import async_playwright
 
-from src.crawlers.naver_shopping_phase1 import NaverShoppingPhase1Crawler
-from src.config import SCROLL_COUNT
+from src.crawlers.naver_shopping_list import NaverShoppingListCrawler
+from src.config import SHOPPING_LIST_SCROLL_COUNT
 
 TEST_KEYWORD = "에어팟"
 
@@ -25,7 +25,7 @@ EXTENDED_FIELDS = {"original_price", "discount_rate", "mall_name", "is_ad"}
 @pytest.mark.network
 async def test_search_executes_and_results_load():
     """SHOP1-01, SHOP1-05: crawl() 호출 후 상품이 1개 이상 수집된다."""
-    crawler = NaverShoppingPhase1Crawler(keyword=TEST_KEYWORD)
+    crawler = NaverShoppingListCrawler(keyword=TEST_KEYWORD)
     results = await crawler.crawl()
 
     assert len(results) > 0, "검색 결과 0개 — 크롤링 실패"
@@ -33,8 +33,8 @@ async def test_search_executes_and_results_load():
 
 @pytest.mark.network
 async def test_scroll_loop_completes():
-    """SHOP1-02: crawl() 호출 시 스크롤 루프가 SCROLL_COUNT회 또는 조기 종료로 완료된다."""
-    crawler = NaverShoppingPhase1Crawler(keyword=TEST_KEYWORD)
+    """SHOP1-02: crawl() 호출 시 스크롤 루프가 SHOPPING_LIST_SCROLL_COUNT회 또는 조기 종료로 완료된다."""
+    crawler = NaverShoppingListCrawler(keyword=TEST_KEYWORD)
     results = await crawler.crawl()
 
     assert isinstance(results, list)
@@ -44,14 +44,14 @@ async def test_scroll_loop_completes():
 @pytest.mark.network
 async def test_json_output_fields():
     """SHOP1-03, SHOP1-04: 저장된 JSON에 9개 필드가 모두 존재하고 uid/price는 정수다."""
-    crawler = NaverShoppingPhase1Crawler(keyword=TEST_KEYWORD)
+    crawler = NaverShoppingListCrawler(keyword=TEST_KEYWORD)
     results = await crawler.crawl()
 
     assert len(results) > 0, "상품이 0개 수집됨"
 
     # JSON 파일 존재 확인
     date_str = datetime.now().strftime("%Y%m%d")
-    output_path = Path("output") / "naver_shopping" / f"phase1_{TEST_KEYWORD}_{date_str}.json"
+    output_path = Path("output") / "naver_shopping" / f"list_{TEST_KEYWORD}_{date_str}.json"
     assert output_path.exists(), f"JSON 파일이 생성되지 않았습니다: {output_path}"
 
     # 첫 번째 상품으로 필드 검증

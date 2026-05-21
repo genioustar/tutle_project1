@@ -1,5 +1,68 @@
 # 변경 이력
 
+## 2026-05-21
+- [naver_shopping_list] 크롤러 4가지 버그 수정 및 가상화 대응 구조 개선
+  - 크래시 수정: config.py SHOPPING_LIST_SCROLL_COUNT float 오타(2.)→int(2), range() TypeError 해결
+  - 가격 오염 수정: _parse_price_text 텍스트 파싱 제거 → priceTag_price__/original_price__/discount_ratio__ 전용 셀렉터로 교체
+  - 리뷰수 오염 수정: productCardReview span 첫 번째 선택(별점 오인) → productCardReview_text 중 "리뷰" 포함 요소 선택
+  - 가상화 대응: 스크롤 후 일괄 추출 → 스크롤 중 점진 추출 + page_url dedup (_collect_items/_extract_visible)
+    - SUPERSEDED: _scroll_to_bottom + _extract_items (스크롤 후 일괄 추출) — 페이지 윈도잉 가상화로 이전 카드가 언마운트되어 마지막 윈도우만 수집되는 구조적 누락 확인
+
+## 2026-05-21
+- [셀렉터] 쇼핑 목록 추출 정밀화 — review/price/discount/is_ad 각 필드 전용 셀렉터로 직접 추출
+  - review_count: [class*="productCardReview_shown_review_text"] span:nth-child(2)
+    - SUPERSEDED: 동적 탐색(숫자 있는 첫 span) — 47/53건 0 추출 문제. shown_review_text 클래스로 div를 좁혀 별점 레이블 회피
+  - price: [class*="priceTag_price"] 직접 추출
+    - SUPERSEDED: _parse_price_text의 numbers[-1] 파싱 — 부정확한 가격 반환
+  - discount_rate: [class*="priceTag_discount_ratio"] 직접 추출
+    - SUPERSEDED: _parse_price_text의 % 라인 파싱
+  - is_ad: [class*="productCardMallLink"] > div 텍스트에 '광고' 포함 여부
+    - SUPERSEDED: productCardMallLink button svg count > 0 — 53건 전부 False 탐지 실패
+  - original_price: _parse_price_text 유지 (변경 없음)
+
+## 2026-05-21
+- [config/크롤러] 스크롤 상수 4개로 전면 통일 및 블로그 스크롤 로직 추가
+  - SHOPPING_LIST_SCROLL_COUNT=10 / SHOPPING_REVIEW_SCROLL_COUNT=100 / BLOG_LIST_SCROLL_COUNT=10 / BLOG_DETAIL_SCROLL_COUNT=5
+  - SUPERSEDED: SCROLL_COUNT — SHOPPING_LIST_SCROLL_COUNT로 이름 변경 (네이밍 일관성)
+  - SUPERSEDED: REVIEW_SCROLL_COUNT — SHOPPING_REVIEW_SCROLL_COUNT로 이름 변경 (네이밍 일관성)
+  - naver_blog_list.py에 _scroll_to_bottom() 추가 — 블로그 목록 무한스크롤 트리거
+  - naver_blog_detail.py에 _scroll_for_lazy_load() 추가 — 본문 lazy-load 콘텐츠 로드
+
+## 2026-05-21: phase1/phase2 → list/detail 리네임 + 불필요 코드 정리
+
+### 파일 리네임 (런타임 도메인 단계)
+- `naver_shopping_phase1.py` → `naver_shopping_list.py` (NaverShoppingListCrawler)
+- `naver_shopping_phase2.py` → `naver_shopping_detail.py` (NaverShoppingDetailCrawler)
+- `naver_blog_phase1.py` → `naver_blog_list.py` (NaverBlogListCrawler)
+- `naver_blog_phase2.py` → `naver_blog_detail.py` (NaverBlogDetailCrawler)
+
+### 식별자 변경
+- `_load_phase1_items` → `_load_list_items`, `phase1_json_path` → `list_json_path`
+- `PHASE2_BASE/PHASE2_DIR` → `DETAIL_BASE/DETAIL_DIR`
+- 출력 경로: `phase1_*.json` → `list_*.json`, `phase2/` → `detail/`
+
+### 죽은 코드 제거
+- `_base.py`: 미사용 `import logging`, `logger`, 툼스톤 주석 삭제
+- `naver_shopping_detail.py`: 미사용 `click_delay` import 제거
+- `tests/crawlers/test_phase4_smoke.py`, `test_phase5_smoke.py`: 전부 skip인 죽은 스텁 삭제
+- `test_phase1_smoke.py` 내 주석처리된 죽은 셀렉터 블록 삭제
+
+### 테스트 리네임
+- `test_phase1_smoke.py` → `test_naver_shopping_bypass_smoke.py`
+- `test_phase2_smoke.py` → `test_naver_shopping_list_smoke.py`
+- `test_phase3_smoke.py` → `test_naver_blog_list_smoke.py`
+- `test_phase2_crawler.py` → `test_naver_shopping_detail_crawler.py`
+- `test_phase5_crawler.py` → `test_naver_blog_detail_crawler.py`
+
+### 잡파일 삭제
+- `tmp/`, `.playwright-mcp/`, `logs/`, 루트 `*.png` 스크린샷, `output/uat_test.json`, `.DS_Store`
+
+### 배경
+- "phase1/phase2"가 런타임 도메인 단계(1차/2차)와 GSD 개발 마일스톤(Phase 1~5) 두 의미로 혼용되어 혼란 야기
+- list/detail로 교체하여 직관성 확보. GSD 마일스톤 표기(history.md, .planning/)는 역사 기록으로 보존.
+
+---
+
 ## Phase 5: 네이버 블로그 2차 (완료: 2026-05-21)
 
 ### 신규 파일

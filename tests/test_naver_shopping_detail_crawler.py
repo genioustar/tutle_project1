@@ -1,4 +1,4 @@
-"""Phase 4 이어하기 로직 + Optional 버튼 처리 단위 테스트."""
+"""쇼핑 상세 크롤러 이어하기 로직 + Optional 버튼 처리 단위 테스트."""
 from __future__ import annotations
 
 import json
@@ -6,23 +6,23 @@ from pathlib import Path
 
 import pytest
 
-from src.crawlers.naver_shopping_phase2 import (
-    _load_phase1_items,
+from src.crawlers.naver_shopping_detail import (
+    _load_list_items,
     _load_processed_uids,
     _record_processed,
 )
 
 
-def test_load_phase1_items_returns_list(tmp_path: Path) -> None:
+def test_load_list_items_returns_list(tmp_path: Path) -> None:
     """JSON 로드 → list[dict] 반환. uid, page_url 키 포함."""
     data = [
         {"uid": 1, "product_name": "테스트상품", "page_url": "https://example.com", "price": 10000},
         {"uid": 2, "product_name": "테스트상품2", "page_url": "https://example2.com", "price": 20000},
     ]
-    json_file = tmp_path / "phase1.json"
+    json_file = tmp_path / "list.json"
     json_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
-    result = _load_phase1_items(json_file)
+    result = _load_list_items(json_file)
 
     assert isinstance(result, list)
     assert len(result) == 2
@@ -43,8 +43,8 @@ def test_load_processed_uids_existing(tmp_path: Path) -> None:
     """기존 index.json에서 uid set 복원."""
     index_path = tmp_path / "index.json"
     records = [
-        {"uid": 1, "saved_path": "output/phase2/details/1.html"},
-        {"uid": 3, "saved_path": "output/phase2/details/3.md"},
+        {"uid": 1, "saved_path": "output/naver_shopping/detail/details/1.html"},
+        {"uid": 3, "saved_path": "output/naver_shopping/detail/details/3.md"},
     ]
     index_path.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
 
@@ -55,16 +55,16 @@ def test_load_processed_uids_existing(tmp_path: Path) -> None:
 
 def test_record_processed_creates_file(tmp_path: Path) -> None:
     """신규 기록 시 index.json 파일 생성 + 내용 검증."""
-    index_path = tmp_path / "phase2" / "index.json"
+    index_path = tmp_path / "detail" / "index.json"
 
-    _record_processed(uid=5, saved_path="output/phase2/details/5.html", index_path=index_path)
+    _record_processed(uid=5, saved_path="output/naver_shopping/detail/details/5.html", index_path=index_path)
 
     assert index_path.exists()
     with index_path.open(encoding="utf-8") as f:
         records = json.load(f)
     assert len(records) == 1
     assert records[0]["uid"] == 5
-    assert records[0]["saved_path"] == "output/phase2/details/5.html"
+    assert records[0]["saved_path"] == "output/naver_shopping/detail/details/5.html"
 
 
 def test_record_processed_appends(tmp_path: Path) -> None:
@@ -72,13 +72,13 @@ def test_record_processed_appends(tmp_path: Path) -> None:
     index_path = tmp_path / "index.json"
     index_path.write_text(
         json.dumps(
-            [{"uid": 1, "saved_path": "output/phase2/details/1.html"}],
+            [{"uid": 1, "saved_path": "output/naver_shopping/detail/details/1.html"}],
             ensure_ascii=False,
         ),
         encoding="utf-8",
     )
 
-    _record_processed(uid=2, saved_path="output/phase2/details/2.html", index_path=index_path)
+    _record_processed(uid=2, saved_path="output/naver_shopping/detail/details/2.html", index_path=index_path)
 
     with index_path.open(encoding="utf-8") as f:
         records = json.load(f)
@@ -91,8 +91,8 @@ def test_resume_skips_processed(tmp_path: Path) -> None:
     """_load_processed_uids로 로드한 uid set은 crawl 루프에서 skip 조건을 만족한다."""
     index_path = tmp_path / "index.json"
     records = [
-        {"uid": 1, "saved_path": "output/phase2/details/1.html"},
-        {"uid": 2, "saved_path": "output/phase2/details/2.html"},
+        {"uid": 1, "saved_path": "output/naver_shopping/detail/details/1.html"},
+        {"uid": 2, "saved_path": "output/naver_shopping/detail/details/2.html"},
     ]
     index_path.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
 

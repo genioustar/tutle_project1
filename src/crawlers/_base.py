@@ -1,16 +1,11 @@
 from __future__ import annotations
 
-import logging
 from abc import ABC, abstractmethod
 from typing import Any
 
 from playwright.async_api import Browser, BrowserContext
 
 from src.config import NAVER_LOCALE, NAVER_TIMEZONE, USER_AGENT
-
-logger = logging.getLogger(__name__)
-
-# 주의: RETRY_LIMIT, DEFAULT_TIMEOUT_MS 제거됨 — 호출처 0회 확인 (grep 검증, CLAUDE.md 하네스 원칙 2)
 
 
 class BaseCrawler(ABC):

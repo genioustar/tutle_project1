@@ -1,6 +1,6 @@
 # ARCHITECTURE — product-miner
 
-**최종 업데이트:** 2026-05-21 (Phase 5 네이버 블로그 2차 — Plan 02)
+**최종 업데이트:** 2026-05-21 (naver_shopping_list 크롤러 버그 수정 및 가상화 대응 구조 개선)
 
 ---
 
@@ -26,10 +26,10 @@ product-miner/
 │   ├── crawlers/
 │   │   ├── __init__.py
 │   │   ├── _base.py                   # BaseCrawler(ABC) — 공통 베이스
-│   │   ├── naver_shopping_phase1.py   # NaverShoppingPhase1Crawler — 네이버 쇼핑 1차 크롤러
-│   │   ├── naver_shopping_phase2.py   # NaverShoppingPhase2Crawler — 네이버 쇼핑 2차 크롤러 (Phase 4 신규)
-│   │   ├── naver_blog_phase1.py       # NaverBlogPhase1Crawler — 네이버 블로그 1차 크롤러 (Phase 3 신규)
-│   │   └── naver_blog_phase2.py       # NaverBlogPhase2Crawler — 네이버 블로그 2차 크롤러 (Phase 5 신규)
+│   │   ├── naver_shopping_list.py   # NaverShoppingListCrawler — 네이버 쇼핑 1차 크롤러
+│   │   ├── naver_shopping_detail.py   # NaverShoppingDetailCrawler — 네이버 쇼핑 2차 크롤러 (Phase 4 신규)
+│   │   ├── naver_blog_list.py       # NaverBlogListCrawler — 네이버 블로그 1차 크롤러 (Phase 3 신규)
+│   │   └── naver_blog_detail.py       # NaverBlogDetailCrawler — 네이버 블로그 2차 크롤러 (Phase 5 신규)
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── shopping.py                # ShoppingItem Pydantic v2
@@ -49,7 +49,6 @@ product-miner/
 │   ├── test_models.py
 │   ├── test_file_writer.py
 │   ├── test_base_crawler.py
-│   ├── test_parse_price_text.py       # _parse_price_text 배송비 버그 픽스 검증 5종 (Phase 4 Task 1)
 │   ├── test_phase2_crawler.py         # Phase 4 이어하기 로직 단위 테스트 7종 (Wave 1 활성화 완료)
 │   ├── test_phase5_crawler.py         # Phase 5 이어하기 로직 단위 테스트 6종 (Wave 1 활성화 완료)
 │   └── crawlers/
@@ -75,9 +74,11 @@ product-miner/
 
 | 상수 | 타입 | 값 | 용도 |
 |------|------|-----|------|
-| SCROLL_COUNT | int | 10 | 쇼핑 1차 무한스크롤 횟수 |
+| SHOPPING_LIST_SCROLL_COUNT | int | 2 | naver_shopping_list._collect_items() 스크롤 횟수 |
 | SCROLL_PIXELS | int | 800 | page.mouse.wheel(0, SCROLL_PIXELS) 스크롤 이동 픽셀 |
-| REVIEW_SCROLL_COUNT | int | 100 | 리뷰 스크롤 횟수 |
+| SHOPPING_REVIEW_SCROLL_COUNT | int | 100 | naver_shopping_detail._collect_reviews() 리뷰 스크롤 횟수 |
+| BLOG_LIST_SCROLL_COUNT | int | 10 | naver_blog_list._scroll_to_bottom() 블로그 목록 스크롤 횟수 |
+| BLOG_DETAIL_SCROLL_COUNT | int | 5 | naver_blog_detail._scroll_for_lazy_load() 본문 lazy-load 스크롤 횟수 |
 | MIN_DELAY_SEC | float | 0.3 | 딜레이 하한 참조용 |
 | MAX_DELAY_SEC | float | 5.0 | 딜레이 상한 참조용 |
 | USER_AGENT | str | Chrome/147 Windows | Playwright BrowserContext UA |
@@ -86,9 +87,9 @@ product-miner/
 
 ---
 
-### src/crawlers/naver_shopping_phase1.py
+### src/crawlers/naver_shopping_list.py
 
-**NaverShoppingPhase1Crawler(BaseCrawler)** — 네이버 쇼핑 키워드 검색 후 상품 목록 수집 크롤러.
+**NaverShoppingListCrawler(BaseCrawler)** — 네이버 쇼핑 키워드 검색 후 상품 목록 수집 크롤러.
 
 **셀렉터 상수** (Wave 0 DOM 확인 후 확정 — 02-01-SUMMARY.md D-02, D-04, D-09, D-12):
 
@@ -98,52 +99,42 @@ product-miner/
 | `CARD_SELECTOR` | `li[class*="composite_card_container"]` | 카드 단위 LI (DOM 진단으로 확정) |
 | `LINK_SELECTOR` | `a[class*="basicProductCard_link"]` | 카드 내 URL 전용 링크 (data-shp-contents-dtl → click_url) |
 | `NAME_SELECTOR` | `strong` | 상품명 (카드 내 첫 strong) |
-| `PRICE_SELECTOR` | `[class*="productCardPrice"]` | 가격 영역 |
-| `REVIEW_SELECTOR` | `[class*="productCardReview"] span` | 리뷰수 (span 전체 순회 후 숫자 있는 첫 span 선택) |
+| `PRICE_SELECTOR` | `[class*="priceTag_price__"]` | 판매가 leaf span 직접 추출 (이중 언더스코어로 정확한 요소 고정) |
+| `ORIGINAL_PRICE_SELECTOR` | `[class*="priceTag_original_price__"]` | 정상가 leaf span 직접 추출 |
+| `DISCOUNT_RATE_SELECTOR` | `[class*="priceTag_discount_ratio__"]` | 할인율 leaf span 직접 추출 |
+| `REVIEW_SELECTOR` | `[class*="productCardReview_text"]` | 리뷰수 — "리뷰" 포함 요소 선택으로 별점 오인 방지 |
 | `MALL_NAME_SELECTOR` | `[class*="mall_name"]` | 업체명 |
-| `AD_INDICATOR_SELECTOR` | `[class*="productCardMallLink"] button svg` | 광고 아이콘 |
-
-**모듈 레벨 헬퍼:**
-
-```python
-def _parse_price_text(text: str) -> tuple[int, int | None, int | None]
-```
-
-가격 영역 inner_text에서 `(price, original_price, discount_rate)` 튜플 반환.
-'배송' 키워드가 포함된 라인을 제외하고 파싱해 배송비가 price로 오파싱되는 버그를 수정 (Phase 4 Task 1).
-- 할인 있는 경우: `"할인 전 판매가\n27,900원\n21%\n할인\n21,900"` → `(21900, 27900, 21)`
-- 할인 없는 경우: `"21,900"` → `(21900, None, None)`
-- 배송비 포함 경우: `"79,900원\n2,500원 배송"` → `(79900, None, None)` (배송 라인 제외)
+| `AD_INDICATOR_SELECTOR` | `[class*="productCardMallLink"] button svg` | 광고 여부 — SVG 아이콘 count() > 0 이면 광고 |
 
 **클래스:**
 
 ```python
-class NaverShoppingPhase1Crawler(BaseCrawler):
+class NaverShoppingListCrawler(BaseCrawler):
     def __init__(self, keyword: str = "", headless: bool = False) -> None
-    def get_site_name(self) -> str                          # → "naver_shopping"
-    async def _search(page) -> None                         # goto + 봇인증 대기 + fill + Enter
-    async def _scroll_to_bottom(page) -> None               # SCROLL_COUNT회 wheel, scrollHeight 조기 종료
-    async def _extract_items(page) -> list[ShoppingItem]    # #composite-card-list > * 순회, 9개 필드 추출
-    async def crawl() -> list[dict[str, Any]]               # 3개 메서드 오케스트레이션 + write_json 저장
+    def get_site_name(self) -> str                                      # → "naver_shopping"
+    async def _search(page) -> None                                     # goto + 봇인증 대기 + fill + Enter
+    async def _collect_items(page) -> list[ShoppingItem]                # 스크롤+추출 오케스트레이션, page_url dedup 누적
+    async def _extract_visible(page, collected) -> None                 # 현재 DOM 윈도우 카드 추출 → collected에 누적
+    async def crawl() -> list[dict[str, Any]]                           # 검색→수집→저장 오케스트레이션
 ```
 
 `_search(page)`: `goto("https://shopping.naver.com/")` → `run_in_executor(None, input, ...)` 봇 탐지 인증 대기 → `fill(SEARCH_INPUT_SELECTOR, keyword)` → `press("Enter")` → `move_delay()` 대기.
 
-`_scroll_to_bottom(page)`: `SCROLL_COUNT`회 `page.mouse.wheel(0, SCROLL_PIXELS)`, 각 스크롤 후 `document.documentElement.scrollHeight` 비교로 변화 없으면 조기 종료.
+`_collect_items(page)`: `SHOPPING_LIST_SCROLL_COUNT`회 루프 — `_extract_visible` 호출 후 `window.scrollTo` 스크롤 → `scrollHeight` 변화 없으면 조기 종료. 루프 종료 후 `_extract_visible` 1회 추가 호출. `collected.values()`를 list로 변환 후 uid 1..N 재부여.
 
-`_extract_items(page)`: `#composite-card-list > *` 전체 순회 → `[id^="basic_product_card_information_"]` count() 체크로 카드 확인 → 9개 필드 추출 → `ValidationError`/`ValueError` 시 스킵 + 경고 로그.
+`_extract_visible(page, collected)`: `CARD_SELECTOR` 전체 순회 → `NAME_SELECTOR` 없는 카드 스킵 → `page_url` 추출 후 `collected`에 이미 있으면 dedup 스킵 → `PRICE_SELECTOR`/`ORIGINAL_PRICE_SELECTOR`/`DISCOUNT_RATE_SELECTOR`/`REVIEW_SELECTOR` 각각 직접 추출 → `ValidationError`/`ValueError` 시 스킵 + 경고 로그.
 
-`crawl()`: `async_playwright → chromium.launch → _create_context → new_page` → `_search` → `_scroll_to_bottom` → `_extract_items` → `browser.close` → `write_json` 저장 → `list[dict]` 반환.
+`crawl()`: `async_playwright → chromium.launch → _create_context → new_page` → `_search` → `_collect_items` → `browser.close` → `write_json` 저장 → `list[dict]` 반환.
 
-**의존성:** `src/config.py`(SCROLL_COUNT, SCROLL_PIXELS), `src/models/shopping.py`(ShoppingItem), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, scroll_delay, move_delay)
+**의존성:** `src/config.py`(SHOPPING_LIST_SCROLL_COUNT, SCROLL_PIXELS), `src/models/shopping.py`(ShoppingItem), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, scroll_delay, move_delay)
 
 `__main__` 블록: `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
 
 ---
 
-### src/crawlers/naver_shopping_phase2.py
+### src/crawlers/naver_shopping_detail.py
 
-**NaverShoppingPhase2Crawler(BaseCrawler)** — Phase 1 JSON 순회 → 상세 HTML + 리뷰 수집 + uid 기반 이어하기 (Phase 4 신규).
+**NaverShoppingDetailCrawler(BaseCrawler)** — Phase 1 JSON 순회 → 상세 HTML + 리뷰 수집 + uid 기반 이어하기 (Phase 4 신규).
 
 **셀렉터 상수** (Wave 0 DOM 확인 후 확정 — 04-01-SUMMARY.md):
 
@@ -156,21 +147,21 @@ class NaverShoppingPhase1Crawler(BaseCrawler):
 **모듈 레벨 헬퍼 3종 (단위 테스트 대상):**
 
 ```python
-def _load_phase1_items(json_path: str | Path) -> list[dict]
+def _load_list_items(json_path: str | Path) -> list[dict]
 def _load_processed_uids(index_path: Path) -> set[int]
 def _record_processed(uid: int, saved_path: str, index_path: Path) -> None
 ```
 
-- `_load_phase1_items`: Phase 1 JSON 파일 로드 → list[dict]
+- `_load_list_items`: Phase 1 JSON 파일 로드 → list[dict]
 - `_load_processed_uids`: index.json에서 처리 완료 uid 집합 로드. 파일 없으면 빈 set 반환
 - `_record_processed`: HTML/리뷰 저장 성공 후 호출 → uid를 index.json에 append (이어하기 원자성 보장)
 
 **클래스:**
 
 ```python
-class NaverShoppingPhase2Crawler(BaseCrawler):
-    def __init__(self, phase1_json_path: str | Path, headless: bool = False) -> None
-    def get_site_name(self) -> str                                    # → "naver_shopping_phase2"
+class NaverShoppingDetailCrawler(BaseCrawler):
+    def __init__(self, list_json_path: str | Path, headless: bool = False) -> None
+    def get_site_name(self) -> str                                    # → "naver_shopping_detail"
     async def _wait_for_human_if_bot_detected(page) -> None           # URL/타이틀로 봇 탐지 감지 → input() 대기
     async def _navigate_to_product(page, url, uid) -> None            # goto + move_delay + 봇 탐지 체크
     async def _expand_detail(page, uid) -> None                       # 펼쳐보기 버튼 Optional 클릭 (SHOP2-02)
@@ -185,25 +176,25 @@ class NaverShoppingPhase2Crawler(BaseCrawler):
 
 `_save_detail_html(page, uid)`: `page.evaluate("document.documentElement.outerHTML")` → `is_content_broken()` 판정 → False면 `{uid}.html` 저장, True면 `innerText` + 이미지 목록으로 `{uid}.md` 폴백 저장.
 
-`_collect_reviews(page, uid)`: `REVIEW_BTN_SELECTOR` 없으면 빈 리스트 반환. 있으면 클릭 → REVIEW_SCROLL_COUNT회 스크롤(scrollHeight 조기 종료 포함) → `REVIEW_CARD_SELECTOR` 전체 수집 → set[str] 중복 제거.
+`_collect_reviews(page, uid)`: `REVIEW_BTN_SELECTOR` 없으면 빈 리스트 반환. 있으면 클릭 → SHOPPING_REVIEW_SCROLL_COUNT회 스크롤(scrollHeight 조기 종료 포함) → `REVIEW_CARD_SELECTOR` 전체 수집 → set[str] 중복 제거.
 
-`crawl()`: `_load_phase1_items` → `_load_processed_uids` → 초기 봇 탐지 인증 대기 → items 순회 (processed uid 스킵) → navigate + expand + save_html + collect_reviews + write_json → `_record_processed` 호출.
+`crawl()`: `_load_list_items` → `_load_processed_uids` → 초기 봇 탐지 인증 대기 → items 순회 (processed uid 스킵) → navigate + expand + save_html + collect_reviews + write_json → `_record_processed` 호출.
 
 **출력:**
-- `output/naver_shopping/phase2/details/{uid}.html` — 정상 HTML
-- `output/naver_shopping/phase2/details/{uid}.md` — 깨짐 시 MD 폴백
-- `output/naver_shopping/phase2/reviews/{uid}_reviews.json` — 리뷰 목록
-- `output/naver_shopping/phase2/index.json` — 처리 완료 uid 이어하기 레코드
+- `output/naver_shopping/detail/details/{uid}.html` — 정상 HTML
+- `output/naver_shopping/detail/details/{uid}.md` — 깨짐 시 MD 폴백
+- `output/naver_shopping/detail/reviews/{uid}_reviews.json` — 리뷰 목록
+- `output/naver_shopping/detail/index.json` — 처리 완료 uid 이어하기 레코드
 
-**의존성:** `src/config.py`(REVIEW_SCROLL_COUNT, SCROLL_PIXELS), `src/storage/file_writer.py`(write_html, write_md, write_json), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(click_delay, scroll_delay, move_delay)
+**의존성:** `src/config.py`(SHOPPING_REVIEW_SCROLL_COUNT, SCROLL_PIXELS), `src/storage/file_writer.py`(write_html, write_md, write_json), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(click_delay, scroll_delay, move_delay)
 
 `__main__` 블록: `input("1차 JSON 파일 경로를 입력하세요: ")` → `asyncio.run(crawl())`
 
 ---
 
-### src/crawlers/naver_blog_phase2.py
+### src/crawlers/naver_blog_detail.py
 
-**NaverBlogPhase2Crawler(BaseCrawler)** — Phase 1 JSON 순회 → 본문 HTML/MD 저장 + uid 기반 이어하기 (Phase 5 신규).
+**NaverBlogDetailCrawler(BaseCrawler)** — Phase 1 JSON 순회 → 본문 HTML/MD 저장 + uid 기반 이어하기 (Phase 5 신규).
 
 **셀렉터 상수** (Wave 0 DOM 확인 후 확정 — 05-01-SUMMARY.md):
 
@@ -216,53 +207,56 @@ class NaverShoppingPhase2Crawler(BaseCrawler):
 | 상수 | 값 | 용도 |
 |------|----|------|
 | `NAVER_BLOG_BASE_URL` | `"https://blog.naver.com"` | 상대 URL iframe src 절대화 기준 도메인 |
-| `PHASE2_DIR` | `Path("output/naver_blog/phase2")` | 본문 HTML/MD 저장 루트 |
-| `INDEX_PATH` | `PHASE2_DIR / "index.json"` | 이어하기 레코드 경로 |
+| `DETAIL_DIR` | `Path("output/naver_blog/phase2")` | 본문 HTML/MD 저장 루트 |
+| `INDEX_PATH` | `DETAIL_DIR / "index.json"` | 이어하기 레코드 경로 |
 
 **모듈 레벨 헬퍼 3종 (단위 테스트 대상):**
 
 ```python
-def _load_phase1_items(json_path: str | Path) -> list[dict]
+def _load_list_items(json_path: str | Path) -> list[dict]
 def _load_processed_uids(index_path: Path) -> set[int]
 def _record_processed(uid: int, source_url: str, saved_path: str, fmt: str, index_path: Path) -> None
 ```
 
-- `_load_phase1_items`: Phase 3 블로그 JSON 파일 로드 → list[dict] (각 dict: uid, author, is_ad, title, url)
+- `_load_list_items`: Phase 3 블로그 JSON 파일 로드 → list[dict] (각 dict: uid, author, is_ad, title, url)
 - `_load_processed_uids`: index.json에서 처리 완료 uid 집합 로드. 파일 없으면 빈 set 반환
 - `_record_processed`: HTML/MD 저장 성공 후 호출 → 5개 필드({uid, source_url, saved_path, format, crawled_at})를 index.json에 append
 
 **클래스:**
 
 ```python
-class NaverBlogPhase2Crawler(BaseCrawler):
-    def __init__(self, phase1_json_path: str | Path, headless: bool = False) -> None
-    def get_site_name(self) -> str                                     # → "naver_blog_phase2"
+class NaverBlogDetailCrawler(BaseCrawler):
+    def __init__(self, list_json_path: str | Path, headless: bool = False) -> None
+    def get_site_name(self) -> str                                     # → "naver_blog_detail"
     async def _wait_for_human_if_bot_detected(page) -> None            # URL/타이틀로 봇 탐지 감지 → input() 대기
     async def _detect_and_navigate_blog(page, uid) -> None             # iframe 유무로 구형/신형 분기 (BLOG2-02)
+    async def _scroll_for_lazy_load(page, uid) -> None                 # BLOG_DETAIL_SCROLL_COUNT회 wheel, lazy-load 트리거
     async def _save_blog_html(page, uid) -> tuple[str, str]            # page.content() 저장, 깨짐 시 MD 폴백 (BLOG2-03, BLOG2-04)
     async def crawl() -> list[dict[str, Any]]                          # Phase 1 JSON 순회 + 이어하기 (BLOG2-01, BLOG2-05)
 ```
 
 `_detect_and_navigate_blog(page, uid)`: `locator(MAIN_FRAME_SELECTOR).count()` > 0이면 구형 블로그 — `get_attribute("src")`로 iframe src 추출 → 상대 URL이면 `NAVER_BLOG_BASE_URL` 기준 절대화 → `page.goto(iframe_src_full, wait_until="domcontentloaded")` + `move_delay()`. count == 0이면 신형 SPA 블로그 — 추가 navigate 없음.
 
+`_scroll_for_lazy_load(page, uid)`: `BLOG_DETAIL_SCROLL_COUNT`회 `page.mouse.wheel(0, SCROLL_PIXELS)`, 각 스크롤 후 `document.documentElement.scrollHeight` 비교로 변화 없으면 조기 종료. `_detect_and_navigate_blog` 직후, `_save_blog_html` 직전에 호출.
+
 `_save_blog_html(page, uid)`: `page.content()` (doctype 포함 전체 HTML) → `is_content_broken()` 판정 → False면 `{uid}.html` 저장, True면 `innerText` + 이미지 목록으로 `{uid}.md` 폴백 저장. `(saved_path, format)` 튜플 반환.
 
-`crawl()`: `_load_phase1_items` → `_load_processed_uids` → 초기 봇 탐지 인증 대기 → items 순회 (processed uid 스킵, url 없으면 스킵) → goto + 봇 탐지 체크 + `_detect_and_navigate_blog` + `_save_blog_html` → `_record_processed` 호출.
+`crawl()`: `_load_list_items` → `_load_processed_uids` → 초기 봇 탐지 인증 대기 → items 순회 (processed uid 스킵, url 없으면 스킵) → goto + 봇 탐지 체크 + `_detect_and_navigate_blog` + `_scroll_for_lazy_load` + `_save_blog_html` → `_record_processed` 호출.
 
 **출력:**
-- `output/naver_blog/phase2/{uid}.html` — 정상 HTML
-- `output/naver_blog/phase2/{uid}.md` — 깨짐 시 MD 폴백
-- `output/naver_blog/phase2/index.json` — 5개 필드 이어하기 레코드 ({uid, source_url, saved_path, format, crawled_at})
+- `output/naver_blog/detail/{uid}.html` — 정상 HTML
+- `output/naver_blog/detail/{uid}.md` — 깨짐 시 MD 폴백
+- `output/naver_blog/detail/index.json` — 5개 필드 이어하기 레코드 ({uid, source_url, saved_path, format, crawled_at})
 
-**의존성:** `src/crawlers/_base.py`(BaseCrawler), `src/storage/file_writer.py`(write_html, write_md), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(click_delay, move_delay)
+**의존성:** `src/config.py`(BLOG_DETAIL_SCROLL_COUNT, SCROLL_PIXELS), `src/crawlers/_base.py`(BaseCrawler), `src/storage/file_writer.py`(write_html, write_md), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(move_delay, scroll_delay)
 
 `__main__` 블록: `input("1차 JSON 파일 경로를 입력하세요: ")` → `asyncio.run(crawl())`
 
 ---
 
-### src/crawlers/naver_blog_phase1.py
+### src/crawlers/naver_blog_list.py
 
-**NaverBlogPhase1Crawler(BaseCrawler)** — 네이버 블로그 키워드 검색 후 게시글 목록 수집 크롤러 (Phase 3 신규).
+**NaverBlogListCrawler(BaseCrawler)** — 네이버 블로그 키워드 검색 후 게시글 목록 수집 크롤러 (Phase 3 신규).
 
 **셀렉터 상수** (03-01 Wave 0 DOM 확인 후 확정 — 기존 가정값 A1~A7 전면 교체):
 
@@ -287,13 +281,14 @@ def _sanitize_filename(text: str) -> str
 **클래스:**
 
 ```python
-class NaverBlogPhase1Crawler(BaseCrawler):
+class NaverBlogListCrawler(BaseCrawler):
     def __init__(self, keyword: str = "", headless: bool = False) -> None
     def get_site_name(self) -> str                          # → "naver_blog"
     async def _search(page) -> None                         # naver.com 홈 goto + 봇 탐지 대기 + fill + Enter
     async def _click_blog_tab(page) -> None                 # role="tab" name="블로그" 우선, CSS 폴백
+    async def _scroll_to_bottom(page) -> None               # BLOG_LIST_SCROLL_COUNT회 wheel, scrollHeight 조기 종료
     async def _extract_posts(page) -> list[BlogPost]        # 카드 순회 → URL 패턴 기반 제목/작성자 추출
-    async def crawl() -> list[dict[str, Any]]               # 검색→탭 클릭→추출→JSON 저장 오케스트레이션
+    async def crawl() -> list[dict[str, Any]]               # 검색→탭 클릭→스크롤→추출→JSON 저장 오케스트레이션
 ```
 
 `_search(page)`: `goto("https://www.naver.com/")` → `run_in_executor(None, input, ...)` 봇 탐지 인증 대기 → `fill(SEARCH_INPUT_SELECTOR, keyword)` → `press("Enter")` → `move_delay()` 대기.
@@ -302,11 +297,13 @@ class NaverBlogPhase1Crawler(BaseCrawler):
 
 `_extract_posts(page)`: `BLOG_CARD_SELECTOR` 전체 순회 → 링크 없는 카드 스킵 → `_BLOG_POST_URL_PATTERN` 매칭으로 제목+URL 추출 (A2) → `_BLOG_AUTHOR_URL_PATTERN` 매칭으로 작성자 추출 (A3) → `is_ad = _DEFAULT_IS_AD` (A4) → `ValidationError` 시 스킵 + 경고 로그.
 
-`crawl()`: `async_playwright → chromium.launch → _create_context → new_page` → `_search` → `_click_blog_tab` → `_extract_posts` → `browser.close` → `_sanitize_filename` 적용 후 `write_json` 저장 → `list[dict]` 반환.
+`_scroll_to_bottom(page)`: `BLOG_LIST_SCROLL_COUNT`회 `page.mouse.wheel(0, SCROLL_PIXELS)`, 각 스크롤 후 `document.documentElement.scrollHeight` 비교로 변화 없으면 조기 종료.
 
-**출력:** `output/naver_blog/phase1_{safe_keyword}_{YYYYMMDD}.json`
+`crawl()`: `async_playwright → chromium.launch → _create_context → new_page` → `_search` → `_click_blog_tab` → `_scroll_to_bottom` → `_extract_posts` → `browser.close` → `_sanitize_filename` 적용 후 `write_json` 저장 → `list[dict]` 반환.
 
-**의존성:** `src/crawlers/_base.py`(BaseCrawler), `src/models/blog.py`(BlogPost), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, move_delay)
+**출력:** `output/naver_blog/list_{safe_keyword}_{YYYYMMDD}.json`
+
+**의존성:** `src/config.py`(BLOG_LIST_SCROLL_COUNT, SCROLL_PIXELS), `src/crawlers/_base.py`(BaseCrawler), `src/models/blog.py`(BlogPost), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, move_delay, scroll_delay)
 
 `__main__` 블록: `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
 
@@ -376,7 +373,7 @@ class ShoppingItem(BaseModel):
 
 `parse_korean_number(value: Any)`: `re.sub(r"[^\d]", "", value)` 로 숫자만 추출. `None`은 그대로 통과.
 적용 대상 필드: `price`, `review_count`, `original_price`.
-uid 순번(1부터 시작) 부여는 크롤러 `_extract_items()`에서 `uid` 카운터로 처리.
+uid 순번(1부터 시작) 부여는 크롤러 `_collect_items()`에서 `enumerate(items, start=1)`으로 처리.
 
 ---
 
@@ -402,7 +399,7 @@ class BlogPost(BaseModel):
 | 함수 | 반환 범위 | 용도 |
 |------|-----------|------|
 | click_delay() -> float | 0.3~0.8초 | 클릭 후 대기 |
-| scroll_delay() -> float | 0.8~2.0초 | 스크롤 후 대기 |
+| scroll_delay() -> float | 2.0~5.0초 | 스크롤 후 대기 |
 | move_delay() -> float | 2.0~5.0초 | 항목 간 이동 후 대기 |
 
 사용 패턴: `await asyncio.sleep(click_delay())`
@@ -447,7 +444,7 @@ def write_md(content: str, path: Path) -> None
 [input() 키워드 입력]
       |
       v
-[NaverShoppingPhase1Crawler(keyword=keyword)]
+[NaverShoppingListCrawler(keyword=keyword)]
       |
       v
 [BaseCrawler._create_context(browser)]
@@ -460,12 +457,13 @@ def write_md(content: str, path: Path) -> None
   goto("https://shopping.naver.com/") → 봇 탐지 인증 대기 → fill + Enter
       |
       v
-[_scroll_to_bottom(page)]
-  SCROLL_COUNT회 mouse.wheel(0, SCROLL_PIXELS) — scrollHeight 조기 종료
+[_collect_items(page)]
+  SHOPPING_LIST_SCROLL_COUNT회 루프: _extract_visible → scrollTo → scrollHeight 조기 종료
+  루프 후 _extract_visible 1회 추가 → page_url dedup → uid 1..N 재부여
       |
       v
-[_extract_items(page)]
-  #composite-card-list > * 순회 → 9개 필드 추출
+[_extract_visible(page, collected)]
+  CARD_SELECTOR 순회 → 전용 셀렉터로 price/original_price/discount_rate/review_count 추출
       |
       v
 [ShoppingItem 검증]
@@ -473,7 +471,7 @@ def write_md(content: str, path: Path) -> None
       |
       v
 [write_json([item.model_dump() for item in items], output_path)]
-  output/naver_shopping/phase1_{키워드}_{YYYYMMDD}.json
+  output/naver_shopping/list_{키워드}_{YYYYMMDD}.json
 ```
 
 ---

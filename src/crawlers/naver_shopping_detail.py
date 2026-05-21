@@ -1,6 +1,6 @@
-"""네이버 쇼핑 2차 크롤러 — Phase 1 JSON 순회 + 상세 HTML + 리뷰 수집 + 이어하기.
+"""네이버 쇼핑 상세 크롤러 — 목록 JSON 순회 + 상세 HTML + 리뷰 수집 + 이어하기.
 
-실행 방법: python src/crawlers/naver_shopping_phase2.py
+실행 방법: python src/crawlers/naver_shopping_detail.py
 """
 from __future__ import annotations
 
@@ -12,11 +12,11 @@ from typing import Any
 
 from playwright.async_api import async_playwright
 
-from src.config import REVIEW_SCROLL_COUNT, SCROLL_PIXELS
+from src.config import SHOPPING_REVIEW_SCROLL_COUNT, SCROLL_PIXELS
 from src.crawlers._base import BaseCrawler
 from src.storage.file_writer import write_html, write_json, write_md
 from src.utils.content_validator import is_content_broken
-from src.utils.human import click_delay, move_delay, scroll_delay
+from src.utils.human import move_delay, scroll_delay
 
 logger = logging.getLogger(__name__)
 
@@ -30,14 +30,14 @@ BOT_DETECTION_URL_KEYWORDS: tuple[str, ...] = ("nid.naver.com", "login.naver.com
 BOT_DETECTION_TITLE_KEYWORDS: tuple[str, ...] = ("보안", "captcha", "인증", "로그인")
 
 # ── 출력 경로 상수 ──
-PHASE2_BASE: Path = Path("output") / "naver_shopping" / "phase2"
-DETAILS_DIR: Path = PHASE2_BASE / "details"
-REVIEWS_DIR: Path = PHASE2_BASE / "reviews"
-INDEX_PATH: Path = PHASE2_BASE / "index.json"
+DETAIL_BASE: Path = Path("output") / "naver_shopping" / "detail"
+DETAILS_DIR: Path = DETAIL_BASE / "details"
+REVIEWS_DIR: Path = DETAIL_BASE / "reviews"
+INDEX_PATH: Path = DETAIL_BASE / "index.json"
 
 
-def _load_phase1_items(json_path: str | Path) -> list[dict]:
-    """Phase 1 JSON 파일 로드 → list[dict]."""
+def _load_list_items(json_path: str | Path) -> list[dict]:
+    """목록 JSON 파일 로드 → list[dict]."""
     with Path(json_path).open(encoding="utf-8") as f:
         return json.load(f)
 
@@ -66,16 +66,16 @@ def _record_processed(uid: int, saved_path: str, index_path: Path) -> None:
         json.dump(records, f, ensure_ascii=False, indent=2)
 
 
-class NaverShoppingPhase2Crawler(BaseCrawler):
-    """네이버 쇼핑 2차 크롤러 — 상세 HTML + 리뷰 수집."""
+class NaverShoppingDetailCrawler(BaseCrawler):
+    """네이버 쇼핑 상세 크롤러 — 상세 HTML + 리뷰 수집."""
 
-    def __init__(self, phase1_json_path: str | Path, headless: bool = False) -> None:
+    def __init__(self, list_json_path: str | Path, headless: bool = False) -> None:
         super().__init__(headless=headless)
-        self.phase1_json_path = Path(phase1_json_path)
+        self.list_json_path = Path(list_json_path)
 
     def get_site_name(self) -> str:
         """사이트 식별자 반환."""
-        return "naver_shopping_phase2"
+        return "naver_shopping_detail"
 
     async def _wait_for_human_if_bot_detected(self, page) -> None:
         """봇 탐지 / 로그인 요구 페이지 감지 시 사람이 해결할 때까지 대기.
@@ -156,7 +156,7 @@ class NaverShoppingPhase2Crawler(BaseCrawler):
         await asyncio.sleep(move_delay())
 
         # scrollHeight 비교로 조기 종료
-        for i in range(REVIEW_SCROLL_COUNT):
+        for i in range(SHOPPING_REVIEW_SCROLL_COUNT):
             prev_height: int = await page.evaluate(
                 "document.documentElement.scrollHeight"
             )
@@ -169,7 +169,7 @@ class NaverShoppingPhase2Crawler(BaseCrawler):
                 logger.info(
                     "리뷰 scrollHeight 변화 없음 (%d/%d회) — 조기 종료 (uid=%d)",
                     i + 1,
-                    REVIEW_SCROLL_COUNT,
+                    SHOPPING_REVIEW_SCROLL_COUNT,
                     uid,
                 )
                 break
@@ -187,30 +187,23 @@ class NaverShoppingPhase2Crawler(BaseCrawler):
         return reviews
 
     async def crawl(self) -> list[dict[str, Any]]:
-        """Phase 1 JSON 순회 → 상세 HTML + 리뷰 수집 + 이어하기 기록."""
-        items = _load_phase1_items(self.phase1_json_path)
+        """목록 JSON 순회 → 상세 HTML + 리뷰 수집 + 이어하기 기록."""
+        items = _load_list_items(self.list_json_path)
         processed_uids = _load_processed_uids(INDEX_PATH)
         logger.info(
-            "Phase 1 항목 %d개 로드, 이미 처리된 uid %d개",
+            "목록 항목 %d개 로드, 이미 처리된 uid %d개",
             len(items),
             len(processed_uids),
         )
 
         results: list[dict[str, Any]] = []
+        auth_done: bool = False
 
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=self.headless)
             try:
                 context = await self._create_context(browser)
                 page = await context.new_page()
-
-                # 초기 봇 탐지 인증 대기 (Phase 1과 동일 패턴)
-                loop = asyncio.get_event_loop()
-                await loop.run_in_executor(
-                    None,
-                    input,
-                    "브라우저에서 인증을 완료한 후 Enter를 눌러주세요... ",
-                )
 
                 for item in items:
                     uid: int = item["uid"]
@@ -227,6 +220,14 @@ class NaverShoppingPhase2Crawler(BaseCrawler):
 
                     try:
                         await self._navigate_to_product(page, page_url, uid)
+                        if not auth_done:
+                            loop = asyncio.get_event_loop()
+                            await loop.run_in_executor(
+                                None,
+                                input,
+                                "브라우저에서 인증을 완료한 후 Enter를 눌러주세요... ",
+                            )
+                            auth_done = True
                         await self._expand_detail(page, uid)
                         saved_path = await self._save_detail_html(page, uid)
 
@@ -251,11 +252,11 @@ class NaverShoppingPhase2Crawler(BaseCrawler):
             finally:
                 await browser.close()
 
-        logger.info("Phase 2 크롤링 완료 — %d건 처리", len(results))
+        logger.info("상세 크롤링 완료 — %d건 처리", len(results))
         return results
 
 
 if __name__ == "__main__":
-    _path = input("1차 JSON 파일 경로를 입력하세요: ")
-    _crawler = NaverShoppingPhase2Crawler(phase1_json_path=_path)
+    _path = input("목록 JSON 파일 경로를 입력하세요: ")
+    _crawler = NaverShoppingDetailCrawler(list_json_path=_path)
     asyncio.run(_crawler.crawl())

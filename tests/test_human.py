@@ -12,7 +12,7 @@ def test_click_delay_range():
 def test_scroll_delay_range():
     samples = [scroll_delay() for _ in range(100)]
     assert all(isinstance(s, float) for s in samples)
-    assert all(0.8 <= s <= 2.0 for s in samples)
+    assert all(2.0 <= s <= 5.0 for s in samples)
 
 
 def test_move_delay_range():

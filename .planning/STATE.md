@@ -1,15 +1,14 @@
 ---
 gsd_state_version: 1.0
 milestone: v1.0
-milestone_name: MVP
+milestone_name: milestone
 status: milestone_complete
-last_updated: "2026-05-21T13:00:00.000Z"
+last_updated: "2026-05-21T10:29:49.270Z"
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 15
-  completed_plans: 15
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
 ---
 
 # STATE — product-miner

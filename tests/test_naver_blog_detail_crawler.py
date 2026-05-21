@@ -1,4 +1,4 @@
-"""Phase 5 이어하기 로직 단위 테스트 — _load_phase1_items, _load_processed_uids, _record_processed."""
+"""블로그 상세 크롤러 이어하기 로직 단위 테스트 — _load_list_items, _load_processed_uids, _record_processed."""
 from __future__ import annotations
 
 import json
@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from src.crawlers.naver_blog_phase2 import (
-    _load_phase1_items,
+from src.crawlers.naver_blog_detail import (
+    _load_list_items,
     _load_processed_uids,
     _record_processed,
 )
 
 
-def test_load_phase1_items_returns_list(tmp_path: Path) -> None:
-    """JSON 로드 → list[dict] 반환. uid, url 키 포함 (Phase 3 블로그 JSON 형식)."""
+def test_load_list_items_returns_list(tmp_path: Path) -> None:
+    """JSON 로드 → list[dict] 반환. uid, url 키 포함 (블로그 목록 JSON 형식)."""
     data = [
         {
             "uid": 1,
@@ -31,10 +31,10 @@ def test_load_phase1_items_returns_list(tmp_path: Path) -> None:
             "url": "https://blog.naver.com/user2/456",
         },
     ]
-    json_file = tmp_path / "phase1.json"
+    json_file = tmp_path / "list.json"
     json_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
-    result = _load_phase1_items(json_file)
+    result = _load_list_items(json_file)
 
     assert isinstance(result, list)
     assert len(result) == 2
@@ -58,14 +58,14 @@ def test_load_processed_uids_existing(tmp_path: Path) -> None:
         {
             "uid": 1,
             "source_url": "https://blog.naver.com/user1/123",
-            "saved_path": "output/naver_blog/phase2/1.html",
+            "saved_path": "output/naver_blog/detail/1.html",
             "format": "html",
             "crawled_at": "2026-05-20T10:00:00+00:00",
         },
         {
             "uid": 3,
             "source_url": "https://blog.naver.com/user3/456",
-            "saved_path": "output/naver_blog/phase2/3.md",
+            "saved_path": "output/naver_blog/detail/3.md",
             "format": "md",
             "crawled_at": "2026-05-20T10:01:00+00:00",
         },
@@ -79,12 +79,12 @@ def test_load_processed_uids_existing(tmp_path: Path) -> None:
 
 def test_record_processed_creates_file(tmp_path: Path) -> None:
     """신규 기록 시 index.json 생성 + 5개 필드(uid, source_url, saved_path, format, crawled_at) 검증."""
-    index_path = tmp_path / "phase2" / "index.json"
+    index_path = tmp_path / "detail" / "index.json"
 
     _record_processed(
         uid=5,
         source_url="https://blog.naver.com/user5/789",
-        saved_path="output/naver_blog/phase2/5.html",
+        saved_path="output/naver_blog/detail/5.html",
         fmt="html",
         index_path=index_path,
     )
@@ -95,7 +95,7 @@ def test_record_processed_creates_file(tmp_path: Path) -> None:
     assert len(records) == 1
     assert records[0]["uid"] == 5
     assert records[0]["source_url"] == "https://blog.naver.com/user5/789"
-    assert records[0]["saved_path"] == "output/naver_blog/phase2/5.html"
+    assert records[0]["saved_path"] == "output/naver_blog/detail/5.html"
     assert records[0]["format"] == "html"
     assert "crawled_at" in records[0]
 
@@ -107,7 +107,7 @@ def test_record_processed_appends(tmp_path: Path) -> None:
         {
             "uid": 1,
             "source_url": "https://blog.naver.com/user1/123",
-            "saved_path": "output/naver_blog/phase2/1.html",
+            "saved_path": "output/naver_blog/detail/1.html",
             "format": "html",
             "crawled_at": "2026-05-20T10:00:00+00:00",
         }
@@ -117,7 +117,7 @@ def test_record_processed_appends(tmp_path: Path) -> None:
     _record_processed(
         uid=2,
         source_url="https://blog.naver.com/user2/456",
-        saved_path="output/naver_blog/phase2/2.html",
+        saved_path="output/naver_blog/detail/2.html",
         fmt="html",
         index_path=index_path,
     )
@@ -136,14 +136,14 @@ def test_resume_skips_processed(tmp_path: Path) -> None:
         {
             "uid": 1,
             "source_url": "https://blog.naver.com/user1/123",
-            "saved_path": "output/naver_blog/phase2/1.html",
+            "saved_path": "output/naver_blog/detail/1.html",
             "format": "html",
             "crawled_at": "2026-05-20T10:00:00+00:00",
         },
         {
             "uid": 2,
             "source_url": "https://blog.naver.com/user2/456",
-            "saved_path": "output/naver_blog/phase2/2.md",
+            "saved_path": "output/naver_blog/detail/2.md",
             "format": "md",
             "crawled_at": "2026-05-20T10:01:00+00:00",
         },
