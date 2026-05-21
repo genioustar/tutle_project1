@@ -207,21 +207,3 @@ await asyncio.get_event_loop().run_in_executor(
 **Total deviations:** 3개 발견 (1 셀렉터 오류, 2 미구현 필수 기능)
 **Impact on plan:** Wave 0 체크포인트가 정확히 이 목적(가정 검증)을 위해 설계됨. Wave 1 구현자가 확정값으로 즉시 착수 가능한 상태.
 
-## Issues Encountered
-
-- D-09 basicList_item 셀렉터: 커뮤니티 보고대로 product_item으로 완전 전환됨 — Wave 0 체크포인트에서 조기 발견
-- URL href가 광고 리다이렉트 URL: data-shp-contents-dtl JSON에서 click_url 추출로 해결 방향 확정
-
-## Next Phase Readiness
-
-Wave 1 구현(02-02-PLAN.md)을 즉시 착수할 수 있는 상태:
-
-- 검색창/카드/필드 셀렉터 전체 확정
-- SCROLL_PIXELS 상수 준비됨
-- smoke 테스트 스텁 준비됨 (crawl() 구현 후 pytest.skip() 제거만 하면 됨)
-- ShoppingItem 모델 확장 방향 확정 (4개 추가 필드)
-- 봇 탐지 인증 대응 방법 확정
-
----
-*Phase: 02-네이버-쇼핑-1차*
-*Completed: 2026-05-19*

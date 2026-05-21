@@ -94,36 +94,3 @@ metrics:
 | RED | f879636 이전 확인 | 5 failed (headless=True, _create_context 없음, 잔재 상수 존재) |
 | GREEN | f879636 | 6 passed — _base.py 수정 후 전체 통과 |
 
----
-
-## Deviations from Plan
-
-없음 — 플랜 그대로 실행됨.
-
----
-
-## Known Stubs
-
-없음. `_create_context()`는 실제 구현을 포함하며 mock 테스트로 검증됨. `crawl()`은 추상 메서드로 Phase 2에서 구현 예정 (스텁 아님 — 설계 의도).
-
----
-
-## Threat Flags
-
-없음. T-03-01(add_init_script 스크립트 하드코딩 단일 상수) 위협은 외부 입력 경로 없으므로 코드 리뷰로 완화됨.
-
----
-
-## Self-Check: PASSED
-
-파일 존재 확인:
-- src/crawlers/_base.py: FOUND
-- tests/test_base_crawler.py: FOUND
-- ARCHITECTURE.md: FOUND
-- history.md: FOUND (D-04b SUPERSEDED 항목 포함)
-
-커밋 존재 확인:
-- f879636 (Task 1): FOUND
-- 2cebc8a (Task 2): FOUND
-
-테스트 결과: 34 passed, 0 failed

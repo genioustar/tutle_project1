@@ -105,27 +105,3 @@ metrics:
 | SHOP1-04 | review_count/price가 정수 | 충족 (parse_korean_number validator) |
 | SHOP1-05 | URL 없는 카드 스킵 + 경고 로그 | 충족 (_extract_items continue) |
 
-## Deviations from Plan
-
-None - 플랜 사양대로 정확히 실행됨.
-
-CLAUDE.md 준수 확인:
-- 잔재 코드("???", "Phase 2에서 구현" 주석) 전량 제거
-- 매직 넘버 없음 (SCROLL_COUNT, SCROLL_PIXELS 상수 참조)
-- `any` 타입 미사용
-- 함수별 단일 책임 원칙 준수
-
-## Known Stubs
-
-없음 — smoke 테스트 3개 모두 실제 검증 로직으로 전환 완료.
-
-## Self-Check: PASSED
-
-| 항목 | 결과 |
-|------|------|
-| src/models/shopping.py 존재 | FOUND |
-| src/crawlers/naver_shopping_phase1.py 존재 | FOUND |
-| tests/crawlers/test_phase2_smoke.py 존재 | FOUND |
-| 02-02-SUMMARY.md 존재 | FOUND |
-| 커밋 8bedcaa 존재 | FOUND |
-| 커밋 7f70a70 존재 | FOUND |
