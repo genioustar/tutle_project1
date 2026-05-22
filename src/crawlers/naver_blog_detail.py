@@ -18,15 +18,15 @@ from src.crawlers._base import BaseCrawler
 from src.storage.file_writer import write_html, write_md
 from src.utils.content_validator import is_content_broken
 from src.utils.human import move_delay, scroll_delay
+from src.utils import setup_logging
 
 logger = logging.getLogger(__name__)
 
 # ── 셀렉터 상수 — 05-01-SUMMARY.md Wave 0 체크포인트에서 확정된 값 ──
 MAIN_FRAME_SELECTOR: str = "iframe#mainFrame"
 
-# ── 봇 탐지 감지 키워드 (쇼핑 상세 크롤러와 동일) ──
-BOT_DETECTION_URL_KEYWORDS: tuple[str, ...] = ("nid.naver.com", "login.naver.com")
-BOT_DETECTION_TITLE_KEYWORDS: tuple[str, ...] = ("보안", "captcha", "인증", "로그인")
+# ── 봇 탐지 감지 문구 — 페이지 본문에 이 텍스트가 나타나면 사람이 보안 확인을 완료할 때까지 대기 ──
+BOT_DETECTION_PAGE_TEXT: str = "보안 확인을 완료해 주세요"
 
 # ── 출력 경로 상수 ──
 DETAIL_DIR: Path = Path("output") / "naver_blog" / "detail"
@@ -100,31 +100,18 @@ class NaverBlogDetailCrawler(BaseCrawler):
         return "naver_blog_detail"
 
     async def _wait_for_human_if_bot_detected(self, page) -> None:
-        """봇 탐지 / 로그인 요구 페이지 감지 시 사람이 해결할 때까지 대기.
+        """페이지 본문에 보안 확인 문구가 나타나면 사람이 완료할 때까지 대기.
 
-        감지 기준:
-        - URL에 nid.naver.com, login.naver.com 포함
-        - 페이지 타이틀에 보안, captcha, 인증, 로그인 포함
+        감지 기준: 렌더된 페이지에 "보안 확인을 완료해 주세요" 텍스트 존재 여부.
         """
-        current_url = page.url
-        if any(kw in current_url for kw in BOT_DETECTION_URL_KEYWORDS):
-            logger.warning("봇 탐지 리다이렉트 감지 (url=%s)", current_url)
+        matched = await page.get_by_text(BOT_DETECTION_PAGE_TEXT).count()
+        if matched > 0:
+            logger.warning("보안 확인 문구 감지 (url=%s)", page.url)
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(
                 None,
                 input,
-                "로그인/인증이 필요합니다. 브라우저에서 완료 후 Enter를 눌러주세요... ",
-            )
-            return
-
-        title = await page.title()
-        if any(kw in title.lower() for kw in BOT_DETECTION_TITLE_KEYWORDS):
-            logger.warning("봇 탐지 페이지 감지 (title=%s)", title)
-            loop = asyncio.get_running_loop()
-            await loop.run_in_executor(
-                None,
-                input,
-                f"보안 확인이 필요합니다 ('{title}'). 브라우저에서 완료 후 Enter를 눌러주세요... ",
+                "보안 확인을 완료해 주세요. 브라우저에서 완료 후 Enter를 눌러주세요... ",
             )
 
     async def _detect_and_navigate_blog(self, page, uid: int) -> None:
@@ -214,14 +201,6 @@ class NaverBlogDetailCrawler(BaseCrawler):
                 context = await self._create_context(browser)
                 page = await context.new_page()
 
-                # 초기 봇 탐지 인증 대기
-                loop = asyncio.get_running_loop()
-                await loop.run_in_executor(
-                    None,
-                    input,
-                    "브라우저에서 인증을 완료한 후 Enter를 눌러주세요... ",
-                )
-
                 for item in items:
                     uid: int = item["uid"]
                     blog_url: str = item.get("url", "")  # 블로그 목록 JSON은 "url" 필드 (쇼핑 상세의 "page_url"과 다름)
@@ -235,6 +214,7 @@ class NaverBlogDetailCrawler(BaseCrawler):
                         logger.warning("url 없음 (uid=%d) — 스킵", uid)
                         continue
 
+                    logger.info("크롤링 중: %s", item.get("title", ""))
                     try:
                         await page.goto(blog_url, wait_until="domcontentloaded")
                         await asyncio.sleep(move_delay())
@@ -265,6 +245,7 @@ class NaverBlogDetailCrawler(BaseCrawler):
 
 
 if __name__ == "__main__":
+    setup_logging()
     _path = input("목록 JSON 파일 경로를 입력하세요: ")
     _crawler = NaverBlogDetailCrawler(list_json_path=_path)
     asyncio.run(_crawler.crawl())

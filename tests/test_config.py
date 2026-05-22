@@ -5,8 +5,9 @@ from src.config import (
     MIN_DELAY_SEC,
     NAVER_LOCALE,
     NAVER_TIMEZONE,
-    SHOPPING_REVIEW_SCROLL_COUNT,
+    REVIEW_TARGET_COUNT,
     SHOPPING_LIST_SCROLL_COUNT,
+    SHOPPING_REVIEW_SCROLL_COUNT,
     USER_AGENT,
 )
 
@@ -15,8 +16,8 @@ def test_scroll_count():
     assert SHOPPING_LIST_SCROLL_COUNT == 2
 
 
-def test_review_scroll_count():
-    assert SHOPPING_REVIEW_SCROLL_COUNT == 100
+def test_review_target_count():
+    assert REVIEW_TARGET_COUNT == 1000
 
 
 def test_min_delay_sec():
@@ -39,3 +40,7 @@ def test_naver_locale():
 
 def test_naver_timezone():
     assert NAVER_TIMEZONE == "Asia/Seoul"
+
+
+def test_review_scroll_count():
+    assert SHOPPING_REVIEW_SCROLL_COUNT == 60

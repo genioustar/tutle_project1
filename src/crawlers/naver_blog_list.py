@@ -20,6 +20,7 @@ from src.crawlers._base import BaseCrawler
 from src.models.blog import BlogPost
 from src.storage.file_writer import write_json
 from src.utils.human import click_delay, move_delay, scroll_delay
+from src.utils import setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +41,8 @@ _BLOG_AUTHOR_URL_PATTERN: re.Pattern[str] = re.compile(
     r"https?://blog\.naver\.com/[\w-]+$"
 )
 
-# A4 광고: is_ad = False (현재 DOM에서 인라인 광고 배지 판별 불가)
-_DEFAULT_IS_AD: bool = False
+# A4 광고: ader.naver.com URL 패턴으로 파워컨텐츠(pwc) 광고 판별
+_AD_HREF_PATTERN: re.Pattern[str] = re.compile(r"https://ader\.naver\.com/")
 
 # 제목으로 인정할 최소 텍스트 길이 (너무 짧은 링크 텍스트 제외)
 _MIN_TITLE_LEN: int = 5
@@ -137,13 +138,22 @@ class NaverBlogListCrawler(BaseCrawler):
         else:
             logger.info("스크롤 %d회 완료", BLOG_LIST_SCROLL_COUNT)
 
+    async def _resolve_ad_url(self, page, ad_url: str) -> str:
+        """ader.naver.com redirect를 follow해서 실제 landing URL 반환."""
+        try:
+            response = await page.context.request.get(ad_url)
+            return response.url
+        except Exception as exc:
+            logger.warning("광고 URL 해석 실패: %s", exc)
+            return ad_url
+
     async def _extract_posts(self, page) -> list[BlogPost]:
         """블로그 탭 결과에서 게시글 목록을 추출한다 (BLOG1-03, BLOG1-04).
 
         A1: BLOG_CARD_SELECTOR로 카드 목록 수집
         A2: URL 패턴 기반으로 제목 + URL 추출 (blog.naver.com/{username}/{postId})
         A3: URL 패턴 기반으로 작성자 추출 (blog.naver.com/{username}$)
-        A4: is_ad = False 기본값 (DOM에서 판별 불가)
+        A4: ader.naver.com URL 감지로 파워컨텐츠 광고 판별 → is_ad=True
         """
         cards = await page.locator(BLOG_CARD_SELECTOR).all()
         logger.info("블로그 카드 %d개 발견", len(cards))
@@ -161,39 +171,77 @@ class NaverBlogListCrawler(BaseCrawler):
             title: str = ""
             url: str = ""
             author: str = ""
+            is_ad: bool = False
 
             try:
-                # A2: URL 패턴으로 포스트 링크 찾기
-                for link in all_links:
-                    href: str = await link.get_attribute("href") or ""
-                    text: str = (await link.inner_text()).strip()
-                    if _BLOG_POST_URL_PATTERN.match(href) and len(text) >= _MIN_TITLE_LEN:
-                        title = text
-                        url = href
-                        break
+                # A4: ader.naver.com 링크 존재 여부로 광고 판별
+                hrefs: list[str] = [
+                    await link.get_attribute("href") or "" for link in all_links
+                ]
+                ad_hrefs = [h for h in hrefs if _AD_HREF_PATTERN.match(h)]
 
-                if not url:
-                    logger.warning("블로그 포스트 URL 없음 (uid=%d) — 스킵", uid)
-                    uid -= 1  # 유효하지 않은 카드이므로 uid 복원
-                    continue
+                if ad_hrefs:
+                    # 파워컨텐츠 광고 카드
+                    is_ad = True
 
-                # A3: 작성자 URL 패턴으로 링크 찾기
-                for link in all_links:
-                    href = await link.get_attribute("href") or ""
-                    text = (await link.inner_text()).strip()
-                    if _BLOG_AUTHOR_URL_PATTERN.match(href) and text:
-                        author = text
-                        break
+                    # 작성자: 텍스트가 있는 첫 번째 ader URL 링크
+                    for link in all_links:
+                        href = await link.get_attribute("href") or ""
+                        text = (await link.inner_text()).strip()
+                        if _AD_HREF_PATTERN.match(href) and text:
+                            author = text
+                            break
 
-                # A4: is_ad = False (현재 DOM에서 광고 배지 판별 불가)
-                is_ad: bool = _DEFAULT_IS_AD
+                    # 제목: help.naver.com(광고배지) 이후 첫 번째 텍스트 있는 ader 링크
+                    found_help = False
+                    for link in all_links:
+                        href = await link.get_attribute("href") or ""
+                        text = (await link.inner_text()).strip()
+                        if "help.naver.com" in href:
+                            found_help = True
+                            continue
+                        if found_help and _AD_HREF_PATTERN.match(href) and len(text) >= _MIN_TITLE_LEN:
+                            title = text
+                            break
 
+                    if not title:
+                        logger.warning("광고 카드 제목 없음 (uid=%d) — 스킵", uid)
+                        uid -= 1
+                        continue
+
+                    # URL: ader redirect follow → 실제 landing URL
+                    url = await self._resolve_ad_url(page, ad_hrefs[0])
+
+                else:
+                    # A2: 일반 포스트 — URL 패턴으로 제목 + URL 추출
+                    for link in all_links:
+                        href = await link.get_attribute("href") or ""
+                        text = (await link.inner_text()).strip()
+                        if _BLOG_POST_URL_PATTERN.match(href) and len(text) >= _MIN_TITLE_LEN:
+                            title = text
+                            url = href
+                            break
+
+                    if not url:
+                        logger.warning("블로그 포스트 URL 없음 (uid=%d) — 스킵", uid)
+                        uid -= 1
+                        continue
+
+                    # A3: 작성자 URL 패턴으로 링크 찾기
+                    for link in all_links:
+                        href = await link.get_attribute("href") or ""
+                        text = (await link.inner_text()).strip()
+                        if _BLOG_AUTHOR_URL_PATTERN.match(href) and text:
+                            author = text
+                            break
+
+                logger.info("수집: %s", title)
                 posts.append(
                     BlogPost(uid=uid, author=author, is_ad=is_ad, title=title, url=url)
                 )
             except ValidationError as exc:
                 logger.warning("ValidationError (uid=%d): %s", uid, exc)
-                uid -= 1  # 유효하지 않은 카드이므로 uid 복원
+                uid -= 1
                 continue
 
         return posts
@@ -224,6 +272,7 @@ class NaverBlogListCrawler(BaseCrawler):
 
 
 if __name__ == "__main__":
+    setup_logging()
     # 직접 실행 시 input() 프롬프트로 키워드 입력
     _keyword = input("검색 키워드를 입력하세요: ")
     _crawler = NaverBlogListCrawler(keyword=_keyword)

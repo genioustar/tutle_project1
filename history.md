@@ -1,6 +1,42 @@
 # 변경 이력
 
+## 2026-05-23 (로깅 인프라)
+- [로깅] src/utils/log_config.py 신설 — setup_logging() 공통 로깅 설정 함수
+  - 포맷: `[%(asctime)s] %(levelname)-8s %(name)s (%(filename)s:%(lineno)d) - %(message)s`
+  - datefmt 미지정으로 asctime에 밀리초(',083')까지 출력
+  - LOG_FORMAT, LOG_LEVEL 상수를 src/config.py에 추가
+- [로깅] 엔트리포인트 4곳(naver_shopping_list, naver_shopping_detail, naver_blog_list, naver_blog_detail)에 setup_logging() 1회 호출 추가
+- [로깅] 크롤링 진행 중 항목 제목 INFO 로그 4곳 추가
+  - naver_shopping_list._extract_visible(): 수집 확정 직후 `logger.info("수집: %s", product_name)`
+  - naver_blog_list._extract_posts(): posts.append 직전 `logger.info("수집: %s", title)`
+  - naver_shopping_detail.crawl(): 페이지 이동 직전 `logger.info("크롤링 중: %s", item.get("product_name", ""))`
+  - naver_blog_detail.crawl(): page.goto 직전 `logger.info("크롤링 중: %s", item.get("title", ""))`
+
+## 2026-05-23 (버그 수정)
+- [버그 수정] naver_blog_list.py — 블로그 탭 상단 파워컨텐츠 광고 카드 누락 문제 수정
+  - 원인: 파워컨텐츠 광고 카드는 `._fe_view_power_content` 클래스를 사용하지만 모든 링크가 `ader.naver.com` 추적 URL을 사용 → `_BLOG_POST_URL_PATTERN` 미매칭 → uid가 복원되어 실질적으로 skip됨
+  - 수정: `_AD_HREF_PATTERN`(`ader.naver.com`) 추가로 광고 카드 명시적 판별
+  - 수정: `_resolve_ad_url()` 메서드 추가 — `page.context.request.get()`으로 redirect follow → 실제 landing URL 추출
+  - 수정: `_extract_posts()` 광고/일반 분기 처리, 광고는 `is_ad=True`로 포함
+  - 제거: `_DEFAULT_IS_AD: bool = False` 상수 — 실제 광고 판별 로직으로 대체
+- [네이버 블로그 상세] 봇 탐지를 페이지 본문 "보안 확인을 완료해 주세요" 텍스트 감지로 변경 — 본문에만 뜨는 보안 확인 페이지를 키워드 매칭이 놓치는 문제 해결
+  - SUPERSEDED: URL(nid/login) + 타이틀(보안/captcha/인증/로그인) 키워드 매칭 — 본문에만 나타나는 보안 확인 문구를 감지하지 못함
+- [네이버 블로그 상세] crawl() 초기 무조건 input() 인증 대기 제거 — 텍스트 기반 조건부 감지로 대체
+
 ## 2026-05-22
+- [문서] ARCHITECTURE.md 최신화 — 파일명 리네임 이후 누적된 불일치 전면 정정
+  - 디렉토리 구조 테스트 파일명 구버전(test_phase*.py) → 현재 이름으로 수정
+  - config.py 상수 6개 누락 추가 (REVIEW_CAPTURE_TIMEOUT_SEC, REVIEW_DEDUP_KEY_MAX_LEN, CLICK_DELAY_MAX, SCROLL_DELAY_MIN, SCROLL_DELAY_MAX, MOVE_DELAY_MIN)
+  - human.py scroll_delay 범위 오기재 수정 (2.0~5.0초 → 실제 1.0~2.0초)
+  - naver_blog_detail.py DETAIL_DIR 경로 오기재 수정 (phase2 → detail)
+  - naver_shopping_list.py 의존성에서 SCROLL_PIXELS 제거 (window.scrollTo 방식 사용, 미import)
+  - 테스트 섹션 헤더 2개 현재 파일명으로 갱신
+- [코드 정리] asyncio.get_event_loop() → get_running_loop() 통일
+  - naver_shopping_list.py, naver_shopping_detail.py(2곳)에서 deprecated API 사용 중
+  - 블로그 크롤러(naver_blog_list.py, naver_blog_detail.py)는 이미 get_running_loop() 사용 중
+  - asyncio.get_event_loop()는 Python 3.10+에서 코루틴 내 호출 시 DeprecationWarning 발생
+- [코드 정리] naver_shopping_detail._collect_reviews() 매직 넘버 0.75 제거
+  - `scroll_delay()-0.75` → `scroll_delay()` (CLAUDE.md 매직 넘버 금지 원칙)
 - [Chromium 샌드박스] `chromium_sandbox=True` 명시 — `--no-sandbox` 경고 제거 + 봇 핑거프린트 축소
   - 원인: Playwright `launch()`의 `chromium_sandbox` 기본값이 `False` → `--no-sandbox` 플래그 자동 부여 → 노란 경고 배너 표시
   - 수정: 4개 크롤러(naver_shopping_detail, naver_blog_detail, naver_shopping_list, naver_blog_list) + 봇 우회 스모크 테스트 2곳에 `chromium_sandbox=True` 추가

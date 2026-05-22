@@ -1,6 +1,6 @@
 # ARCHITECTURE — product-miner
 
-**최종 업데이트:** 2026-05-21 (naver_shopping_list 크롤러 버그 수정 및 가상화 대응 구조 개선)
+**최종 업데이트:** 2026-05-23 (로깅 모듈 신설, 크롤러 진행 제목 로그 추가)
 
 ---
 
@@ -40,7 +40,8 @@ product-miner/
 │   └── utils/
 │       ├── __init__.py
 │       ├── human.py                   # 랜덤 딜레이 생성
-│       └── content_validator.py       # HTML 깨짐 감지
+│       ├── content_validator.py       # HTML 깨짐 감지
+│       └── log_config.py              # 공통 로깅 설정 (setup_logging)
 ├── tests/
 │   ├── __init__.py
 │   ├── test_config.py
@@ -49,16 +50,14 @@ product-miner/
 │   ├── test_models.py
 │   ├── test_file_writer.py
 │   ├── test_base_crawler.py
-│   ├── test_phase2_crawler.py         # Phase 4 이어하기 로직 단위 테스트 7종 (Wave 1 활성화 완료)
-│   ├── test_phase5_crawler.py         # Phase 5 이어하기 로직 단위 테스트 6종 (Wave 1 활성화 완료)
+│   ├── test_naver_shopping_detail_crawler.py  # 쇼핑 상세 크롤러 이어하기 로직 단위 테스트 7종
+│   ├── test_naver_blog_detail_crawler.py      # 블로그 상세 크롤러 이어하기 로직 단위 테스트 6종
 │   └── crawlers/
 │       ├── __init__.py
-│       ├── test_phase1_smoke.py       # Phase 1 실제 브라우저 smoke test (로컬 전용)
-│       ├── test_phase2_smoke.py       # Phase 2 smoke test 3종 (네트워크 필요, @pytest.mark.network)
-│       ├── test_phase3_smoke.py       # Phase 3 smoke test 5종 (네트워크 필요, @pytest.mark.network)
-│       └── test_phase4_smoke.py       # Phase 4 smoke test 4종 스텁 (Wave 1 활성화 예정, @pytest.mark.network)
+│       ├── test_naver_shopping_bypass_smoke.py  # webdriver 패치 + 봇 우회 smoke test (@pytest.mark.network, 로컬 전용)
+│       ├── test_naver_shopping_list_smoke.py    # 쇼핑 목록 crawl() smoke test (@pytest.mark.network)
+│       └── test_naver_blog_list_smoke.py        # 블로그 목록 crawl() smoke test + _sanitize_filename 단위 (@pytest.mark.network)
 ├── output/                            # 크롤링 결과 저장 (gitignore)
-├── logs/                              # 실행 로그 (gitignore)
 ├── pyproject.toml
 ├── ARCHITECTURE.md
 └── history.md
@@ -75,16 +74,24 @@ product-miner/
 | 상수 | 타입 | 값 | 용도 |
 |------|------|-----|------|
 | SHOPPING_LIST_SCROLL_COUNT | int | 2 | naver_shopping_list._collect_items() 스크롤 횟수 |
-| SCROLL_PIXELS | int | 800 | page.mouse.wheel(0, SCROLL_PIXELS) 스크롤 이동 픽셀 |
+| SCROLL_PIXELS | int | 800 | page.mouse.wheel(0, SCROLL_PIXELS) 스크롤 이동 픽셀 (blog_detail 전용) |
 | REVIEW_TARGET_COUNT | int | 1000 | naver_shopping_detail._collect_reviews() 상품당 리뷰 수집 상한 |
+| REVIEW_CAPTURE_TIMEOUT_SEC | float | 10.0 | 리뷰 API 첫 응답 캡처 대기 타임아웃 |
+| REVIEW_DEDUP_KEY_MAX_LEN | int | 200 | 리뷰 dedup 키 최대 길이 |
 | SHOPPING_REVIEW_SCROLL_COUNT | int | 60 | naver_shopping_detail._collect_reviews() 리뷰 무한스크롤 횟수 (20건/스크롤 × 60 ≈ 1200) |
 | BLOG_LIST_SCROLL_COUNT | int | 10 | naver_blog_list._scroll_to_bottom() 블로그 목록 스크롤 횟수 |
 | BLOG_DETAIL_SCROLL_COUNT | int | 5 | naver_blog_detail._scroll_for_lazy_load() 본문 lazy-load 스크롤 횟수 |
-| MIN_DELAY_SEC | float | 0.3 | 딜레이 하한 참조용 |
-| MAX_DELAY_SEC | float | 5.0 | 딜레이 상한 참조용 |
+| MIN_DELAY_SEC | float | 0.3 | click_delay() 하한 |
+| MAX_DELAY_SEC | float | 5.0 | move_delay() 상한 |
+| CLICK_DELAY_MAX | float | 0.8 | click_delay() 상한 |
+| SCROLL_DELAY_MIN | float | 1.0 | scroll_delay() 하한 |
+| SCROLL_DELAY_MAX | float | 2.0 | scroll_delay() 상한 |
+| MOVE_DELAY_MIN | float | 2.0 | move_delay() 하한 |
 | USER_AGENT | str | Chrome/147 Windows | Playwright BrowserContext UA |
 | NAVER_LOCALE | str | "ko-KR" | BrowserContext locale |
 | NAVER_TIMEZONE | str | "Asia/Seoul" | BrowserContext timezone_id |
+| LOG_FORMAT | str | "[%(asctime)s] %(levelname)-8s %(name)s (%(filename)s:%(lineno)d) - %(message)s" | basicConfig 포맷 문자열 — 시간+밀리초·레벨·로거명·파일:라인 |
+| LOG_LEVEL | str | "INFO" | basicConfig 기본 로그 레벨 |
 
 ---
 
@@ -127,9 +134,9 @@ class NaverShoppingListCrawler(BaseCrawler):
 
 `crawl()`: `async_playwright → chromium.launch → _create_context → new_page` → `_search` → `_collect_items` → `browser.close` → `write_json` 저장 → `list[dict]` 반환.
 
-**의존성:** `src/config.py`(SHOPPING_LIST_SCROLL_COUNT, SCROLL_PIXELS), `src/models/shopping.py`(ShoppingItem), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, scroll_delay, move_delay)
+**의존성:** `src/config.py`(SHOPPING_LIST_SCROLL_COUNT), `src/models/shopping.py`(ShoppingItem), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, scroll_delay, move_delay), `src/utils/log_config.py`(setup_logging)
 
-`__main__` 블록: `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
+`__main__` 블록: `setup_logging()` → `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
 
 ---
 
@@ -198,9 +205,9 @@ class NaverShoppingDetailCrawler(BaseCrawler):
 - `output/naver_shopping/detail/reviews/{uid}_reviews.json` — 리뷰 목록
 - `output/naver_shopping/detail/index.json` — 처리 완료 uid 이어하기 레코드
 
-**의존성:** `src/config.py`(REVIEW_TARGET_COUNT, REVIEW_CAPTURE_TIMEOUT_SEC, REVIEW_DEDUP_KEY_MAX_LEN, SHOPPING_REVIEW_SCROLL_COUNT), `src/storage/file_writer.py`(write_html, write_md, write_json), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(scroll_delay, move_delay)
+**의존성:** `src/config.py`(REVIEW_TARGET_COUNT, REVIEW_CAPTURE_TIMEOUT_SEC, REVIEW_DEDUP_KEY_MAX_LEN, SHOPPING_REVIEW_SCROLL_COUNT), `src/storage/file_writer.py`(write_html, write_md, write_json), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(scroll_delay, move_delay), `src/utils/log_config.py`(setup_logging)
 
-`__main__` 블록: `input("1차 JSON 파일 경로를 입력하세요: ")` → `asyncio.run(crawl())`
+`__main__` 블록: `setup_logging()` → `input("목록 JSON 파일 경로를 입력하세요: ")` → `asyncio.run(crawl())`
 
 ---
 
@@ -219,8 +226,14 @@ class NaverShoppingDetailCrawler(BaseCrawler):
 | 상수 | 값 | 용도 |
 |------|----|------|
 | `NAVER_BLOG_BASE_URL` | `"https://blog.naver.com"` | 상대 URL iframe src 절대화 기준 도메인 |
-| `DETAIL_DIR` | `Path("output/naver_blog/phase2")` | 본문 HTML/MD 저장 루트 |
+| `DETAIL_DIR` | `Path("output/naver_blog/detail")` | 본문 HTML/MD 저장 루트 |
 | `INDEX_PATH` | `DETAIL_DIR / "index.json"` | 이어하기 레코드 경로 |
+
+**봇 탐지 상수:**
+
+| 상수 | 값 | 용도 |
+|------|----|------|
+| `BOT_DETECTION_PAGE_TEXT` | `"보안 확인을 완료해 주세요"` | 페이지 본문 감지 문구 — 이 텍스트가 렌더되면 input() 대기 |
 
 **모듈 레벨 헬퍼 3종 (단위 테스트 대상):**
 
@@ -240,7 +253,7 @@ def _record_processed(uid: int, source_url: str, saved_path: str, fmt: str, inde
 class NaverBlogDetailCrawler(BaseCrawler):
     def __init__(self, list_json_path: str | Path, headless: bool = False) -> None
     def get_site_name(self) -> str                                     # → "naver_blog_detail"
-    async def _wait_for_human_if_bot_detected(page) -> None            # URL/타이틀로 봇 탐지 감지 → input() 대기
+    async def _wait_for_human_if_bot_detected(page) -> None            # 본문 "보안 확인을 완료해 주세요" 텍스트 감지 → input() 대기
     async def _detect_and_navigate_blog(page, uid) -> None             # iframe 유무로 구형/신형 분기 (BLOG2-02)
     async def _scroll_for_lazy_load(page, uid) -> None                 # BLOG_DETAIL_SCROLL_COUNT회 wheel, lazy-load 트리거
     async def _save_blog_html(page, uid) -> tuple[str, str]            # page.content() 저장, 깨짐 시 MD 폴백 (BLOG2-03, BLOG2-04)
@@ -253,16 +266,16 @@ class NaverBlogDetailCrawler(BaseCrawler):
 
 `_save_blog_html(page, uid)`: `page.content()` (doctype 포함 전체 HTML) → `is_content_broken()` 판정 → False면 `{uid}.html` 저장, True면 `innerText` + 이미지 목록으로 `{uid}.md` 폴백 저장. `(saved_path, format)` 튜플 반환.
 
-`crawl()`: `_load_list_items` → `_load_processed_uids` → 초기 봇 탐지 인증 대기 → items 순회 (processed uid 스킵, url 없으면 스킵) → goto + 봇 탐지 체크 + `_detect_and_navigate_blog` + `_scroll_for_lazy_load` + `_save_blog_html` → `_record_processed` 호출.
+`crawl()`: `_load_list_items` → `_load_processed_uids` → items 순회 (processed uid 스킵, url 없으면 스킵) → goto + 본문 텍스트 봇 탐지 체크 + `_detect_and_navigate_blog` + `_scroll_for_lazy_load` + `_save_blog_html` → `_record_processed` 호출.
 
 **출력:**
 - `output/naver_blog/detail/{uid}.html` — 정상 HTML
 - `output/naver_blog/detail/{uid}.md` — 깨짐 시 MD 폴백
 - `output/naver_blog/detail/index.json` — 5개 필드 이어하기 레코드 ({uid, source_url, saved_path, format, crawled_at})
 
-**의존성:** `src/config.py`(BLOG_DETAIL_SCROLL_COUNT, SCROLL_PIXELS), `src/crawlers/_base.py`(BaseCrawler), `src/storage/file_writer.py`(write_html, write_md), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(move_delay, scroll_delay)
+**의존성:** `src/config.py`(BLOG_DETAIL_SCROLL_COUNT, SCROLL_PIXELS), `src/crawlers/_base.py`(BaseCrawler), `src/storage/file_writer.py`(write_html, write_md), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(move_delay, scroll_delay), `src/utils/log_config.py`(setup_logging)
 
-`__main__` 블록: `input("1차 JSON 파일 경로를 입력하세요: ")` → `asyncio.run(crawl())`
+`__main__` 블록: `setup_logging()` → `input("목록 JSON 파일 경로를 입력하세요: ")` → `asyncio.run(crawl())`
 
 ---
 
@@ -279,7 +292,7 @@ class NaverBlogDetailCrawler(BaseCrawler):
 | `BLOG_CARD_SELECTOR` | `._fe_view_power_content` | 블로그 카드 (SDS 컴포넌트 내부 클래스, A1 교체) |
 | `_BLOG_POST_URL_PATTERN` | `re.compile(r"https://blog\.naver\.com/\w+/\d+")` | 제목+URL 추출 패턴 (A2 교체) |
 | `_BLOG_AUTHOR_URL_PATTERN` | `re.compile(r"https?://blog\.naver\.com/\w+$")` | 작성자 추출 패턴 (A3 교체) |
-| `_DEFAULT_IS_AD` | `False` | 광고 기본값 (A4 — DOM 판별 불가) |
+| `_AD_HREF_PATTERN` | `re.compile(r"https://ader\.naver\.com/")` | 파워컨텐츠 광고 감지 패턴 (A4) |
 | `_MIN_TITLE_LEN` | `5` | 유효 제목 최소 길이 |
 
 **모듈 레벨 헬퍼:**
@@ -299,7 +312,8 @@ class NaverBlogListCrawler(BaseCrawler):
     async def _search(page) -> None                         # naver.com 홈 goto + 봇 탐지 대기 + fill + Enter
     async def _click_blog_tab(page) -> None                 # role="tab" name="블로그" 우선, CSS 폴백
     async def _scroll_to_bottom(page) -> None               # BLOG_LIST_SCROLL_COUNT회 wheel, scrollHeight 조기 종료
-    async def _extract_posts(page) -> list[BlogPost]        # 카드 순회 → URL 패턴 기반 제목/작성자 추출
+    async def _resolve_ad_url(page, ad_url: str) -> str     # ader.naver.com redirect follow → 실제 landing URL
+    async def _extract_posts(page) -> list[BlogPost]        # 카드 순회 → 광고/일반 분기 → 제목/작성자/URL 추출
     async def crawl() -> list[dict[str, Any]]               # 검색→탭 클릭→스크롤→추출→JSON 저장 오케스트레이션
 ```
 
@@ -307,7 +321,9 @@ class NaverBlogListCrawler(BaseCrawler):
 
 `_click_blog_tab(page)`: `page.get_by_role("tab", name="블로그")` 우선 클릭, count() == 0이면 `BLOG_TAB_SELECTOR`로 폴백 (A7).
 
-`_extract_posts(page)`: `BLOG_CARD_SELECTOR` 전체 순회 → 링크 없는 카드 스킵 → `_BLOG_POST_URL_PATTERN` 매칭으로 제목+URL 추출 (A2) → `_BLOG_AUTHOR_URL_PATTERN` 매칭으로 작성자 추출 (A3) → `is_ad = _DEFAULT_IS_AD` (A4) → `ValidationError` 시 스킵 + 경고 로그.
+`_resolve_ad_url(page, ad_url)`: `page.context.request.get(ad_url)` → redirect follow → `response.url` 반환. 실패 시 원본 URL 반환.
+
+`_extract_posts(page)`: `BLOG_CARD_SELECTOR` 전체 순회 → 링크 없는 카드 스킵 → `_AD_HREF_PATTERN`으로 광고 판별 (A4) → **광고**: 작성자(첫 텍스트 ader 링크), 제목(help.naver.com 이후 첫 텍스트 ader 링크), URL(`_resolve_ad_url`), `is_ad=True` → **일반**: `_BLOG_POST_URL_PATTERN`으로 제목+URL (A2), `_BLOG_AUTHOR_URL_PATTERN`으로 작성자 (A3), `is_ad=False` → `ValidationError` 시 스킵 + 경고 로그.
 
 `_scroll_to_bottom(page)`: `BLOG_LIST_SCROLL_COUNT`회 `page.mouse.wheel(0, SCROLL_PIXELS)`, 각 스크롤 후 `document.documentElement.scrollHeight` 비교로 변화 없으면 조기 종료.
 
@@ -315,31 +331,31 @@ class NaverBlogListCrawler(BaseCrawler):
 
 **출력:** `output/naver_blog/list_{safe_keyword}_{YYYYMMDD}.json`
 
-**의존성:** `src/config.py`(BLOG_LIST_SCROLL_COUNT, SCROLL_PIXELS), `src/crawlers/_base.py`(BaseCrawler), `src/models/blog.py`(BlogPost), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, move_delay, scroll_delay)
+**의존성:** `src/config.py`(BLOG_LIST_SCROLL_COUNT, SCROLL_PIXELS), `src/crawlers/_base.py`(BaseCrawler), `src/models/blog.py`(BlogPost), `src/storage/file_writer.py`(write_json), `src/utils/human.py`(click_delay, move_delay, scroll_delay), `src/utils/log_config.py`(setup_logging)
 
-`__main__` 블록: `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
+`__main__` 블록: `setup_logging()` → `input("검색 키워드를 입력하세요: ")` → `asyncio.run(crawl())`
 
 ---
 
-### tests/crawlers/test_phase1_smoke.py
+### tests/crawlers/test_naver_shopping_bypass_smoke.py
 
-Phase 1 실제 브라우저 smoke test. CI에서는 `--ignore=tests/crawlers`로 제외, 로컬에서만 실행.
+webdriver 패치 및 봇 우회 smoke test. CI에서는 `--ignore=tests/crawlers`로 제외, 로컬에서만 실행.
 
 | 테스트 | 검증 내용 |
 |--------|-----------|
 | test_webdriver_patch_on_naver_shopping | navigator.webdriver가 None(JS undefined)인지 확인 |
 | test_naver_shopping_page_loads | shopping.naver.com URL 정상 접근 및 selector 존재 확인 |
-| test_crawl_returns_empty_list_in_phase1 | get_site_name(), keyword 속성 타입 검증 |
+| test_list_crawler_has_correct_attributes | get_site_name(), keyword 속성 타입 검증 |
 
 ---
 
-### tests/crawlers/test_phase3_smoke.py
+### tests/crawlers/test_naver_blog_list_smoke.py
 
-Phase 3 네이버 블로그 1차 크롤러 smoke test. CI에서는 `--ignore=tests/crawlers`로 제외, 네트워크 필요 테스트는 `@pytest.mark.network`로 표시.
+네이버 블로그 목록 크롤러 smoke test. CI에서는 `--ignore=tests/crawlers`로 제외, 네트워크 필요 테스트는 `@pytest.mark.network`로 표시.
 
 | 테스트 | 검증 내용 |
 |--------|-----------|
-| test_filename_sanitize_unit | `_sanitize_filename()` 금지문자 → 언더스코어 치환 검증 (로컬 실행 가능) |
+| test_filename_sanitize_unit | `_sanitize_filename()` 금지문자 → 언더스코어 치환 검증 (네트워크 불필요) |
 | test_blog_crawler_site_name | `get_site_name()` → `"naver_blog"` 반환 검증 |
 | test_blog_search_and_tab_click | naver.com 검색 + 블로그 탭 이동 성공 확인 (`@pytest.mark.network`) |
 | test_blog_posts_extracted | 게시글 1개 이상 수집, 5개 필드 모두 존재 확인 (`@pytest.mark.network`) |
@@ -411,7 +427,7 @@ class BlogPost(BaseModel):
 | 함수 | 반환 범위 | 용도 |
 |------|-----------|------|
 | click_delay() -> float | 0.3~0.8초 | 클릭 후 대기 |
-| scroll_delay() -> float | 2.0~5.0초 | 스크롤 후 대기 |
+| scroll_delay() -> float | 1.0~2.0초 | 스크롤 후 대기 |
 | move_delay() -> float | 2.0~5.0초 | 항목 간 이동 후 대기 |
 
 사용 패턴: `await asyncio.sleep(click_delay())`
@@ -432,6 +448,20 @@ True 반환 조건 (OR):
 - 완성형 한글(`[가-힣]`) < 10자
 
 Phase 2, 4, 5 크롤러에서 HTML → MD 폴백 판단에 사용.
+
+---
+
+### src/utils/log_config.py
+
+공통 로깅 설정.
+
+```python
+def setup_logging(level: str = LOG_LEVEL) -> None
+```
+
+`logging.basicConfig(level=level, format=LOG_FORMAT)`으로 루트 로거를 설정한다. `datefmt` 미지정으로 asctime에 밀리초(`,083`)까지 출력. 엔트리포인트(`if __name__ == "__main__":`)에서 1회만 호출.
+
+**의존성:** `src/config.py`(LOG_FORMAT, LOG_LEVEL)
 
 ---
 

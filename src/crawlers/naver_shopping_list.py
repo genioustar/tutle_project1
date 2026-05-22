@@ -22,6 +22,7 @@ from src.crawlers._base import BaseCrawler
 from src.models.shopping import ShoppingItem
 from src.storage.file_writer import write_json
 from src.utils.human import click_delay, move_delay, scroll_delay
+from src.utils import setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ class NaverShoppingListCrawler(BaseCrawler):
         await asyncio.sleep(click_delay())
 
         # 봇 탐지 인증 완료 대기 — 사용자가 직접 인증 후 Enter 입력
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         await loop.run_in_executor(
             None,
             input,
@@ -172,6 +173,7 @@ class NaverShoppingListCrawler(BaseCrawler):
                     is_ad=is_ad,
                 )
                 collected[page_url] = item
+                logger.info("수집: %s", product_name)
 
             except ValidationError as exc:
                 logger.warning("ValidationError (name=%s): %s", product_name[:15] if 'product_name' in locals() else '?', exc)
@@ -203,6 +205,7 @@ class NaverShoppingListCrawler(BaseCrawler):
 
 
 if __name__ == "__main__":
+    setup_logging()
     # 직접 실행 시 input() 프롬프트로 키워드 입력
     _keyword = input("검색 키워드를 입력하세요: ")
     _crawler = NaverShoppingListCrawler(keyword=_keyword)

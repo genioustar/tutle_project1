@@ -17,6 +17,7 @@ from src.crawlers._base import BaseCrawler
 from src.storage.file_writer import write_html, write_json, write_md
 from src.utils.content_validator import is_content_broken
 from src.utils.human import move_delay, scroll_delay
+from src.utils import setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +129,7 @@ class NaverShoppingDetailCrawler(BaseCrawler):
         current_url = page.url
         if any(kw in current_url for kw in BOT_DETECTION_URL_KEYWORDS):
             logger.warning("봇 탐지 리다이렉트 감지 (url=%s)", current_url)
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             await loop.run_in_executor(
                 None,
                 input,
@@ -139,7 +140,7 @@ class NaverShoppingDetailCrawler(BaseCrawler):
         title = await page.title()
         if any(kw in title.lower() for kw in BOT_DETECTION_TITLE_KEYWORDS):
             logger.warning("봇 탐지 페이지 감지 (title=%s)", title)
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             await loop.run_in_executor(
                 None,
                 input,
@@ -247,7 +248,7 @@ class NaverShoppingDetailCrawler(BaseCrawler):
                 prev_count = len(reviews)
                 prev_height = curr_height
                 await page.evaluate(REVIEW_SCROLL_JS)
-                await asyncio.sleep(scroll_delay()-0.75)
+                await asyncio.sleep(scroll_delay())
                 curr_height = await page.evaluate(REVIEW_HEIGHT_JS)
                 scroll_count += 1
                 if len(reviews) == prev_count and curr_height == prev_height:
@@ -292,10 +293,11 @@ class NaverShoppingDetailCrawler(BaseCrawler):
                         logger.warning("page_url 없음 (uid=%d) — 스킵", uid)
                         continue
 
+                    logger.info("크롤링 중: %s", item.get("product_name", ""))
                     try:
                         await self._navigate_to_product(page, page_url, uid)
                         if not auth_done:
-                            loop = asyncio.get_event_loop()
+                            loop = asyncio.get_running_loop()
                             await loop.run_in_executor(
                                 None,
                                 input,
@@ -331,6 +333,7 @@ class NaverShoppingDetailCrawler(BaseCrawler):
 
 
 if __name__ == "__main__":
+    setup_logging()
     _path = input("목록 JSON 파일 경로를 입력하세요: ")
     _crawler = NaverShoppingDetailCrawler(list_json_path=_path)
     asyncio.run(_crawler.crawl())
