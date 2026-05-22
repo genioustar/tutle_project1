@@ -209,7 +209,7 @@ class NaverBlogDetailCrawler(BaseCrawler):
         results: list[dict[str, Any]] = []
 
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=self.headless)
+            browser = await p.chromium.launch(headless=self.headless, chromium_sandbox=True)
             try:
                 context = await self._create_context(browser)
                 page = await context.new_page()

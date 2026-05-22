@@ -12,7 +12,7 @@ from typing import Any
 
 from playwright.async_api import async_playwright
 
-from src.config import SHOPPING_REVIEW_SCROLL_COUNT, SCROLL_PIXELS
+from src.config import REVIEW_CAPTURE_TIMEOUT_SEC, REVIEW_DEDUP_KEY_MAX_LEN, REVIEW_TARGET_COUNT, SHOPPING_REVIEW_SCROLL_COUNT
 from src.crawlers._base import BaseCrawler
 from src.storage.file_writer import write_html, write_json, write_md
 from src.utils.content_validator import is_content_broken
@@ -23,7 +23,48 @@ logger = logging.getLogger(__name__)
 # ── 셀렉터 상수 — 04-01-SUMMARY.md Wave 0 체크포인트에서 확정된 값 ──
 DETAIL_EXPAND_SELECTOR: str = 'button[data-shp-area="detailitm.more"]'
 REVIEW_BTN_SELECTOR: str = 'button[data-shp-area="sprvrpre.more"]'
-REVIEW_CARD_SELECTOR: str = 'li:has([data-shp-area="sprvarevlist_l.review"])'
+
+# ── 네이버 리뷰 API 계약 (Playwright MCP 라이브 검증 확정, 2026-05-22) ──
+REVIEW_API_PATH: str = "/contents/reviews/query-pages"
+REVIEW_ARRAY_KEY: str = "contents"
+REVIEW_CONTENT_FIELD: str = "reviewContent"
+REVIEW_ID_FIELD: str = "id"
+REVIEW_EXTRA_FIELDS: tuple[str, ...] = ("reviewScore", "reviewType", "createDate", "productOptionContent", "helpCount")
+# 리뷰 카드 → 조상 방향 overflow:auto/scroll 컨테이너 탐색 후 스크롤 — window 스크롤은 별도 컨테이너에 무효
+REVIEW_SCROLL_JS: str = """
+() => {
+    const card = document.querySelector('[data-shp-area="sprvarevlist_l.review"]');
+    if (card) {
+        let el = card.parentElement;
+        while (el && el !== document.documentElement) {
+            const oy = window.getComputedStyle(el).overflowY;
+            if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) {
+                el.scrollTo(0, el.scrollHeight);
+                return el.scrollHeight;
+            }
+            el = el.parentElement;
+        }
+    }
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    return document.documentElement.scrollHeight;
+}
+"""
+REVIEW_HEIGHT_JS: str = """
+() => {
+    const card = document.querySelector('[data-shp-area="sprvarevlist_l.review"]');
+    if (card) {
+        let el = card.parentElement;
+        while (el && el !== document.documentElement) {
+            const oy = window.getComputedStyle(el).overflowY;
+            if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) {
+                return el.scrollHeight;
+            }
+            el = el.parentElement;
+        }
+    }
+    return document.documentElement.scrollHeight;
+}
+"""
 
 # ── 봇 탐지 감지 키워드 ──
 BOT_DETECTION_URL_KEYWORDS: tuple[str, ...] = ("nid.naver.com", "login.naver.com")
@@ -143,7 +184,7 @@ class NaverShoppingDetailCrawler(BaseCrawler):
         return str(save_path)
 
     async def _collect_reviews(self, page, uid: int) -> list[dict]:
-        """리뷰 전체보기 클릭 후 스크롤 + 리뷰 추출 (SHOP2-05, SHOP2-06).
+        """리뷰 전체보기 클릭 → query-pages 응답 지속 캡처 + window 무한스크롤 트리거(SHOPPING_REVIEW_SCROLL_COUNT회)로 reviewContent 누적.
 
         리뷰 버튼 없으면 빈 리스트 반환.
         """
@@ -152,39 +193,72 @@ class NaverShoppingDetailCrawler(BaseCrawler):
             logger.info("리뷰 전체보기 버튼 없음 — 스킵 (uid=%d)", uid)
             return []
 
-        await review_btns[0].click()
-        await asyncio.sleep(move_delay())
-
-        # scrollHeight 비교로 조기 종료
-        for i in range(SHOPPING_REVIEW_SCROLL_COUNT):
-            prev_height: int = await page.evaluate(
-                "document.documentElement.scrollHeight"
-            )
-            await page.mouse.wheel(0, SCROLL_PIXELS)
-            await asyncio.sleep(scroll_delay())
-            curr_height: int = await page.evaluate(
-                "document.documentElement.scrollHeight"
-            )
-            if curr_height == prev_height:
-                logger.info(
-                    "리뷰 scrollHeight 변화 없음 (%d/%d회) — 조기 종료 (uid=%d)",
-                    i + 1,
-                    SHOPPING_REVIEW_SCROLL_COUNT,
-                    uid,
-                )
-                break
-
-        # 리뷰 카드 추출 (중복 제거)
         seen: set[str] = set()
         reviews: list[dict] = []
-        for card in await page.locator(REVIEW_CARD_SELECTOR).all():
-            text = (await card.inner_text()).strip()
-            if text and text not in seen:
-                seen.add(text)
-                reviews.append({"text": text})
+        capture_done = asyncio.Event()
 
-        logger.info("리뷰 %d건 수집 완료 (uid=%d)", len(reviews), uid)
-        return reviews
+        def _extract_batch(data: dict) -> None:
+            for item in data.get(REVIEW_ARRAY_KEY, []):
+                if not isinstance(item, dict):
+                    continue
+                dedup_key = str(item.get(REVIEW_ID_FIELD, ""))[:REVIEW_DEDUP_KEY_MAX_LEN]
+                if not dedup_key or dedup_key in seen:
+                    continue
+                seen.add(dedup_key)
+                record: dict = {"text": str(item.get(REVIEW_CONTENT_FIELD, "")).strip()}
+                for extra in REVIEW_EXTRA_FIELDS:
+                    if extra in item:
+                        record[extra] = item[extra]
+                reviews.append(record)
+
+        async def _on_review_response(response) -> None:
+            try:
+                if REVIEW_API_PATH not in response.url:
+                    return
+                content_type = response.headers.get("content-type", "")
+                if "json" not in content_type:
+                    return
+                body_bytes = await response.body()
+                data = json.loads(body_bytes)
+                if not isinstance(data, dict):
+                    return
+                _extract_batch(data)
+                if not capture_done.is_set():
+                    logger.info("리뷰 API 첫 응답 캡처 (uid=%d)", uid)
+                    capture_done.set()
+            except Exception as exc:
+                logger.debug("응답 파싱 시도 중 오류 (무시): %s", exc)
+
+        page.on("response", _on_review_response)
+        try:
+            await review_btns[0].click()
+            await asyncio.sleep(move_delay())
+            try:
+                await asyncio.wait_for(capture_done.wait(), timeout=REVIEW_CAPTURE_TIMEOUT_SEC)
+            except asyncio.TimeoutError:
+                logger.warning("리뷰 API 캡처 타임아웃 %.1f초 초과 — 스킵 (uid=%d)", REVIEW_CAPTURE_TIMEOUT_SEC, uid)
+                return []
+
+            scroll_count = 0
+            curr_height: int = await page.evaluate(REVIEW_HEIGHT_JS)
+            for i in range(SHOPPING_REVIEW_SCROLL_COUNT):
+                if len(reviews) >= REVIEW_TARGET_COUNT:
+                    break
+                prev_count = len(reviews)
+                prev_height = curr_height
+                await page.evaluate(REVIEW_SCROLL_JS)
+                await asyncio.sleep(scroll_delay()-0.75)
+                curr_height = await page.evaluate(REVIEW_HEIGHT_JS)
+                scroll_count += 1
+                if len(reviews) == prev_count and curr_height == prev_height:
+                    logger.info("리뷰 추가 로드 없음 (%d/%d) — 종료 (uid=%d)", scroll_count, SHOPPING_REVIEW_SCROLL_COUNT, uid)
+                    break
+        finally:
+            page.remove_listener("response", _on_review_response)
+
+        result = reviews[:REVIEW_TARGET_COUNT]
+        logger.info("리뷰 %d건 / 스크롤 %d회 수집 완료 (uid=%d)", len(result), scroll_count, uid)
+        return result
 
     async def crawl(self) -> list[dict[str, Any]]:
         """목록 JSON 순회 → 상세 HTML + 리뷰 수집 + 이어하기 기록."""
@@ -200,7 +274,7 @@ class NaverShoppingDetailCrawler(BaseCrawler):
         auth_done: bool = False
 
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=self.headless)
+            browser = await p.chromium.launch(headless=self.headless, chromium_sandbox=True)
             try:
                 context = await self._create_context(browser)
                 page = await context.new_page()

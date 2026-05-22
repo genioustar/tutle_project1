@@ -15,7 +15,7 @@ from typing import Any
 from playwright.async_api import async_playwright
 from pydantic import ValidationError
 
-from src.config import BLOG_LIST_SCROLL_COUNT, SCROLL_PIXELS
+from src.config import BLOG_LIST_SCROLL_COUNT
 from src.crawlers._base import BaseCrawler
 from src.models.blog import BlogPost
 from src.storage.file_writer import write_json
@@ -30,14 +30,14 @@ BLOG_TAB_SELECTOR: str = 'a.tab[href*="ssc=tab.blog.all"]'  # A7 CSS 폴백
 # A1 블로그 게시글 카드 — SDS 컴포넌트 내부 클래스
 BLOG_CARD_SELECTOR: str = "._fe_view_power_content"
 
-# A2 제목 URL 패턴 — blog.naver.com/{username}/{postId}
+# A2 제목 URL 패턴 — blog.naver.com/{username}/{postId} (username에 하이픈 허용: agoodtime-)
 _BLOG_POST_URL_PATTERN: re.Pattern[str] = re.compile(
-    r"https://blog\.naver\.com/\w+/\d+$"
+    r"https://blog\.naver\.com/[\w-]+/\d+"
 )
 
-# A3 작성자 URL 패턴 — blog.naver.com/{username} (포스트 ID 없음)
+# A3 작성자 URL 패턴 — blog.naver.com/{username} (포스트 ID 없음, username에 하이픈 허용)
 _BLOG_AUTHOR_URL_PATTERN: re.Pattern[str] = re.compile(
-    r"https?://blog\.naver\.com/\w+$"
+    r"https?://blog\.naver\.com/[\w-]+$"
 )
 
 # A4 광고: is_ad = False (현재 DOM에서 인라인 광고 배지 판별 불가)
@@ -114,11 +114,19 @@ class NaverBlogListCrawler(BaseCrawler):
             prev_height: int = await page.evaluate(
                 "document.documentElement.scrollHeight"
             )
-            await page.mouse.wheel(0, SCROLL_PIXELS)
+            await page.evaluate(
+                "window.scrollTo(0, document.documentElement.scrollHeight)"
+            )
             await asyncio.sleep(scroll_delay())
             curr_height: int = await page.evaluate(
                 "document.documentElement.scrollHeight"
             )
+            if curr_height == prev_height:
+                # 비동기 로드 지연 대응 — 1회 더 기다린 후 재판정
+                await asyncio.sleep(scroll_delay())
+                curr_height = await page.evaluate(
+                    "document.documentElement.scrollHeight"
+                )
             if curr_height == prev_height:
                 logger.info(
                     "scrollHeight 변화 없음 (%d/%d회) — 무한스크롤 조기 종료",
@@ -193,7 +201,7 @@ class NaverBlogListCrawler(BaseCrawler):
     async def crawl(self) -> list[dict[str, Any]]:
         """블로그 게시글 크롤링 — 검색, 탭 클릭, 추출, JSON 저장."""
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=self.headless)
+            browser = await p.chromium.launch(headless=self.headless, chromium_sandbox=True)
             try:
                 context = await self._create_context(browser)
                 page = await context.new_page()

@@ -183,7 +183,7 @@ class NaverShoppingListCrawler(BaseCrawler):
     async def crawl(self) -> list[dict[str, Any]]:
         """쇼핑 상품 크롤링 — 검색, 점진 수집, JSON 저장."""
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=self.headless)
+            browser = await p.chromium.launch(headless=self.headless, chromium_sandbox=True)
             try:
                 context = await self._create_context(browser)
                 page = await context.new_page()

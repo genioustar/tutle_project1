@@ -19,7 +19,7 @@ async def test_webdriver_patch_on_naver_shopping():
     page.evaluate("() => navigator.webdriver") → Python None (JS undefined).
     """
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=False)
+        browser = await p.chromium.launch(headless=False, chromium_sandbox=True)
         try:
             crawler = NaverShoppingListCrawler(keyword="테스트")
             context = await crawler._create_context(browser)
@@ -40,7 +40,7 @@ async def test_webdriver_patch_on_naver_shopping():
 async def test_naver_shopping_page_loads():
     """shopping.naver.com이 CAPTCHA/차단 없이 로드되는지 확인."""
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=False)
+        browser = await p.chromium.launch(headless=False, chromium_sandbox=True)
         try:
             crawler = NaverShoppingListCrawler(keyword="에어팟")
             context = await crawler._create_context(browser)

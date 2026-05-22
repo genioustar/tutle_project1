@@ -76,7 +76,8 @@ product-miner/
 |------|------|-----|------|
 | SHOPPING_LIST_SCROLL_COUNT | int | 2 | naver_shopping_list._collect_items() 스크롤 횟수 |
 | SCROLL_PIXELS | int | 800 | page.mouse.wheel(0, SCROLL_PIXELS) 스크롤 이동 픽셀 |
-| SHOPPING_REVIEW_SCROLL_COUNT | int | 100 | naver_shopping_detail._collect_reviews() 리뷰 스크롤 횟수 |
+| REVIEW_TARGET_COUNT | int | 1000 | naver_shopping_detail._collect_reviews() 상품당 리뷰 수집 상한 |
+| SHOPPING_REVIEW_SCROLL_COUNT | int | 60 | naver_shopping_detail._collect_reviews() 리뷰 무한스크롤 횟수 (20건/스크롤 × 60 ≈ 1200) |
 | BLOG_LIST_SCROLL_COUNT | int | 10 | naver_blog_list._scroll_to_bottom() 블로그 목록 스크롤 횟수 |
 | BLOG_DETAIL_SCROLL_COUNT | int | 5 | naver_blog_detail._scroll_for_lazy_load() 본문 lazy-load 스크롤 횟수 |
 | MIN_DELAY_SEC | float | 0.3 | 딜레이 하한 참조용 |
@@ -141,10 +142,21 @@ class NaverShoppingListCrawler(BaseCrawler):
 | 상수 | 값 | 용도 |
 |------|----|------|
 | `DETAIL_EXPAND_SELECTOR` | `button[data-shp-area="detailitm.more"]` | 상세정보 펼쳐보기 버튼 (Optional) |
-| `REVIEW_BTN_SELECTOR` | `button[data-shp-area="sprvrpre.more"]` | 리뷰 전체보기 버튼 (클릭 시 동일 페이지 인라인 로드) |
-| `REVIEW_CARD_SELECTOR` | `li:has([data-shp-area="sprvarevlist_l.review"])` | 전체 리뷰 카드 (전체보기 클릭 후 등장) |
+| `REVIEW_BTN_SELECTOR` | `button[data-shp-area="sprvrpre.more"]` | 리뷰 전체보기 버튼 (클릭 시 JSON API 트리거) |
 
-**모듈 레벨 헬퍼 3종 (단위 테스트 대상):**
+**네이버 리뷰 API 계약 상수** (Playwright MCP 라이브 검증 확정, 2026-05-22):
+
+| 상수 | 값 | 용도 |
+|------|----|------|
+| `REVIEW_API_PATH` | `"/contents/reviews/query-pages"` | 인터셉트 URL 매칭 경로 |
+| `REVIEW_ARRAY_KEY` | `"contents"` | 응답 JSON에서 리뷰 배열 키 |
+| `REVIEW_CONTENT_FIELD` | `"reviewContent"` | 리뷰 본문 필드명 |
+| `REVIEW_ID_FIELD` | `"id"` | 리뷰 고유 ID 필드명 (dedup 키) |
+| `REVIEW_EXTRA_FIELDS` | `("reviewScore","reviewType","createDate","productOptionContent","helpCount")` | 추가 저장 필드 목록 |
+| `REVIEW_SCROLL_JS` | JS 문자열 | 리뷰 카드에서 조상 방향 overflow:auto/scroll 컨테이너 탐색 후 scrollTo(bottom) — 컨테이너 미발견 시 window fallback |
+| `REVIEW_HEIGHT_JS` | JS 문자열 | 동일 컨테이너 탐색 후 scrollHeight 반환 (스크롤 없음, 종료조건 판정용) |
+
+**모듈 레벨 헬퍼 3종:**
 
 ```python
 def _load_list_items(json_path: str | Path) -> list[dict]
@@ -166,7 +178,7 @@ class NaverShoppingDetailCrawler(BaseCrawler):
     async def _navigate_to_product(page, url, uid) -> None            # goto + move_delay + 봇 탐지 체크
     async def _expand_detail(page, uid) -> None                       # 펼쳐보기 버튼 Optional 클릭 (SHOP2-02)
     async def _save_detail_html(page, uid) -> str                     # outerHTML 저장, 깨짐 시 MD 폴백 (SHOP2-03, SHOP2-04)
-    async def _collect_reviews(page, uid) -> list[dict]               # 전체보기 클릭 + 스크롤 + 추출 (SHOP2-05, SHOP2-06)
+    async def _collect_reviews(page, uid) -> list[dict]               # 전체보기 클릭 → query-pages 응답 지속 캡처 + window 무한스크롤 트리거(SHOPPING_REVIEW_SCROLL_COUNT회)로 reviewContent 누적, count/scrollHeight 변화 없음 시 조기 종료
     async def crawl() -> list[dict[str, Any]]                         # Phase 1 JSON 순회 + 이어하기 (SHOP2-01, SHOP2-07)
 ```
 
@@ -176,7 +188,7 @@ class NaverShoppingDetailCrawler(BaseCrawler):
 
 `_save_detail_html(page, uid)`: `page.evaluate("document.documentElement.outerHTML")` → `is_content_broken()` 판정 → False면 `{uid}.html` 저장, True면 `innerText` + 이미지 목록으로 `{uid}.md` 폴백 저장.
 
-`_collect_reviews(page, uid)`: `REVIEW_BTN_SELECTOR` 없으면 빈 리스트 반환. 있으면 클릭 → SHOPPING_REVIEW_SCROLL_COUNT회 스크롤(scrollHeight 조기 종료 포함) → `REVIEW_CARD_SELECTOR` 전체 수집 → set[str] 중복 제거.
+`_collect_reviews(page, uid)`: `REVIEW_BTN_SELECTOR` 없으면 빈 리스트 반환. 있으면 전체보기 클릭 → `page.on("response")` 핸들러를 스크롤 루프 종료까지 **지속 부착**, query-pages 응답마다 `contents[]`에서 `reviewContent`·`id` dedup 추출 누적(첫 응답 도착만 `capture_done`으로 신호). `SHOPPING_REVIEW_SCROLL_COUNT`회 `window.scrollTo` 스크롤 + `scroll_delay()`(2~5초) 대기로 위젯 자체 fetch 트리거 → `REVIEW_TARGET_COUNT`건 도달 또는 (review 수·scrollHeight 둘 다 불변) 시 조기 종료 → `reviews[:REVIEW_TARGET_COUNT]` 슬라이스 후 반환.
 
 `crawl()`: `_load_list_items` → `_load_processed_uids` → 초기 봇 탐지 인증 대기 → items 순회 (processed uid 스킵) → navigate + expand + save_html + collect_reviews + write_json → `_record_processed` 호출.
 
@@ -186,7 +198,7 @@ class NaverShoppingDetailCrawler(BaseCrawler):
 - `output/naver_shopping/detail/reviews/{uid}_reviews.json` — 리뷰 목록
 - `output/naver_shopping/detail/index.json` — 처리 완료 uid 이어하기 레코드
 
-**의존성:** `src/config.py`(SHOPPING_REVIEW_SCROLL_COUNT, SCROLL_PIXELS), `src/storage/file_writer.py`(write_html, write_md, write_json), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(click_delay, scroll_delay, move_delay)
+**의존성:** `src/config.py`(REVIEW_TARGET_COUNT, REVIEW_CAPTURE_TIMEOUT_SEC, REVIEW_DEDUP_KEY_MAX_LEN, SHOPPING_REVIEW_SCROLL_COUNT), `src/storage/file_writer.py`(write_html, write_md, write_json), `src/utils/content_validator.py`(is_content_broken), `src/utils/human.py`(scroll_delay, move_delay)
 
 `__main__` 블록: `input("1차 JSON 파일 경로를 입력하세요: ")` → `asyncio.run(crawl())`
 
@@ -448,7 +460,7 @@ def write_md(content: str, path: Path) -> None
       |
       v
 [BaseCrawler._create_context(browser)]
-  p.chromium.launch(headless=False)
+  p.chromium.launch(headless=False, chromium_sandbox=True)
   browser.new_context(locale="ko-KR", timezone_id="Asia/Seoul", user_agent=UA)
   context.add_init_script(webdriver → undefined)
       |

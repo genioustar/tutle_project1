@@ -1,5 +1,32 @@
 # 변경 이력
 
+## 2026-05-22
+- [Chromium 샌드박스] `chromium_sandbox=True` 명시 — `--no-sandbox` 경고 제거 + 봇 핑거프린트 축소
+  - 원인: Playwright `launch()`의 `chromium_sandbox` 기본값이 `False` → `--no-sandbox` 플래그 자동 부여 → 노란 경고 배너 표시
+  - 수정: 4개 크롤러(naver_shopping_detail, naver_blog_detail, naver_shopping_list, naver_blog_list) + 봇 우회 스모크 테스트 2곳에 `chromium_sandbox=True` 추가
+  - 효과: 경고 배너 제거, 실제 사용자 브라우저와 동일한 샌드박스 환경으로 봇 탐지 핑거프린트 표면 축소
+- [리뷰 수집] 스크롤 대상을 window → 리뷰 컨테이너로 수정
+  - 원인: 리뷰 위젯이 별도 overflow:scroll 컨테이너에 렌더링되어 window.scrollTo는 무한스크롤을 트리거하지 못함
+  - 수정: REVIEW_SCROLL_JS / REVIEW_HEIGHT_JS 추가 — 리뷰 카드([data-shp-area="sprvarevlist_l.review"])에서 조상 방향으로 overflow:auto/scroll 컨테이너 탐색 후 해당 컨테이너 scrollTo. 컨테이너 미발견 시 window fallback
+  - SUPERSEDED: window.scrollTo(0, document.documentElement.scrollHeight) — 리뷰 컨테이너 스크롤에 반응하지 않아 무효
+- [리뷰 수집] page 2+를 fetch 리플레이 → 무한 스크롤 트리거 + 응답 캡처로 전환
+  - SUPERSEDED: in-browser fetch 리플레이(REVIEW_FETCH_JS) — :authority 에러는 해소됐으나 빠른 순차 요청이 429(Too Many Requests)로 차단. window 스크롤로 위젯이 정상 흐름으로 다음 페이지를 fetch하게 하고 그 응답을 캡처(human-like scroll_delay로 rate limit 회피).
+  - 제거: REVIEW_FETCH_JS, REVIEW_REPLAY_HEADER_ALLOWLIST, REVIEW_TOTAL_PAGES_FIELD, _set_page_in_body(호출처 0)
+  - 추가: config SHOPPING_REVIEW_SCROLL_COUNT=60 + test_review_scroll_count
+- [리뷰 수집] page 2+ 리플레이를 context.request.post → 브라우저 내 fetch(page.evaluate)로 전환
+  - SUPERSEDED: context.request.post 리플레이 — all_headers의 :authority 가상 헤더를 필터해도 Node 드라이버가 거부(serialize_headers는 헤더 미추가, post가 HTTP/2 가상 헤더 재생성 추정), 2회 실패. 동일 origin(smartstore) in-browser fetch는 라이브 MCP에서 page 2/50/200 검증됨.
+  - 제거: `context = page.context` (호출처 0), `req_headers` `:` prefix 필터 → `fetch_headers` allowlist로 교체
+  - 추가: `REVIEW_REPLAY_HEADER_ALLOWLIST`, `REVIEW_FETCH_JS` 모듈 상수
+- [리뷰 수집] page=2 리플레이 :authority 에러 수정 시도 — all_headers()가 HTTP/2 가상 헤더 포함, `not k.startswith(":")` 필터 추가했으나 드라이버가 여전히 거부 (SUPERSEDED by 위 항목)
+- [리뷰 수집] query-pages API 계약 고정 — 자동탐지 휴리스틱 제거, reviewContent 본문 추출로 정정
+  - 버그1: text_field 자동탐지가 reviewContent 대신 reviewType("AFTER_USE"/"NORMAL") enum을 본문으로 저장
+  - 버그2: dict(req.headers)가 x-client-* 안티봇 헤더 누락 → 리플레이가 HTML로 튕겨 1페이지에서 중단(차단 오인)
+  - 버그3: 첫 매칭 휴리스틱이 query-pages 아닌 엉뚱한 JSON(숫자 ID)을 캡처
+  - 수정: 인터셉트를 "/contents/reviews/query-pages" URL로 한정, await req.all_headers()로 완전헤더 확보(content-length 제외 후 리플레이), POST 전용, contents[]→reviewContent/id/extras 하드코딩 계약, totalPages·count·빈배치·HTML 감지로 graceful 종료
+  - 라이브 검증(Playwright MCP): page 2/50/200 모두 200 + 정상 reviewContent 반환 → API 차단 아님 확정
+  - SUPERSEDED: list_key/text_field 자동탐지 휴리스틱 — 엉뚱한 필드·엔드포인트를 잡아 본문 대신 enum/ID 수집
+  - 제거: _build_page_url(GET용, 호출처 0), urllib.parse import 4종, GET 리플레이 분기, import math, REVIEW_PAGE_SIZE import(detail.py) + config.py 정의 + test_config.py 검증(사용처 0회 — 캡처한 POST 바디 재사용으로 불필요)
+
 ## 2026-05-21
 - [naver_shopping_list] 크롤러 4가지 버그 수정 및 가상화 대응 구조 개선
   - 크래시 수정: config.py SHOPPING_LIST_SCROLL_COUNT float 오타(2.)→int(2), range() TypeError 해결
@@ -235,6 +262,14 @@
   - [크롤러 구조] 모든 크롤러가 `BaseCrawler` 상속 사용, `async def crawl()` 유지
     - SUPERSEDED: 'Phase2 독립 클래스: BaseCrawler 상속 안 함' — 상속 재사용이 더 일관성 있음
   - [Pydantic 모델] Phase 2-5 전체 필드 Phase 1에서 선제 정의 (ShoppingItem, BlogPost 독립 모델)
+
+### 2026-05-22
+- [리뷰 수집] API 인터셉트/리플레이로 전환 — 스크롤 카운트 루프가 비동기 배치 로딩과 타이밍 레이스를 일으켜 40 vs 20건 불안정했음. 1000건 결정론적 수집을 위해 교체
+  - SUPERSEDED: 스크롤+카드 count 비교 수집(SHOPPING_REVIEW_MAX_PAGES) — 단일 관찰 조기종료가 타이밍 의존이라 무효
+- [리뷰 수집] 메인 페이지 scrollHeight 비교 → 컨테이너 스크롤 + 카드 count 비교로 전환
+  - 원인: 리뷰 목록이 별도 컨테이너에 로드되어 메인 scrollHeight 불변 → 1페이지(~20개)만 수집되던 버그
+  - 수정: JS 조상 컨테이너 탐색(`_SCROLL_REVIEW_CONTAINER_JS`) + count 변화 감지로 종료
+  - SUPERSEDED: 스크롤 기반 scrollHeight 감지(SHOPPING_REVIEW_SCROLL_COUNT) — 메인 페이지 scrollHeight가 리뷰 컨테이너 스크롤에 반응하지 않아 항상 1회만 수집됨
 
 ## 2026-05-16
 - [init] 프로젝트 셋업 — Playwright MCP 기반 Python 크롤러 초기 구조 구성
